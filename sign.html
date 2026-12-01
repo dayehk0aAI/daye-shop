@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>簽名</title>
+<!--
+  ✍️ 大葉 簽名頁（入職文件、人事卡、文件重簽、路線圖、離職確認書）
+  Telegram 的「✍️ 開啟簽名頁」按鈕開這一頁：sign.html?sign=<一次性代碼>&api=<Apps Script 網頁應用程式 /exec>
+  這一頁放在 GitHub Pages、不在 Google：手機瀏覽器同時登入好幾個 Google 帳號也打得開
+  頁面內容向 Apps Script 要（api=sign_info），簽好送回去（api=sign_submit）；代碼 2 小時內有效、用過就失效
+-->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 14px; background: #f3f4f6; color: #222;
+    font: 16px/1.55 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  h2 { margin: 0 0 8px; font-size: 20px; }
+  p, li { margin: 4px 0; }
+  ul { padding-left: 20px; margin: 6px 0; }
+  img { width: 100%; border-radius: 8px; display: block; }
+  .bold { font-weight: bold; }
+  label.agree { display: flex; gap: 10px; align-items: flex-start; background: #fff7e6; border: 1px solid #f5c26b;
+    border-radius: 10px; padding: 10px; margin: 4px 0 12px; font-size: 16px; line-height: 1.5; }
+  label.agree input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+  canvas { width: 100%; height: 200px; border: 2px dashed #9aa4b2; border-radius: 8px; touch-action: none;
+    background: #fff; display: block; }
+  .row { display: flex; gap: 10px; margin-top: 10px; }
+  button { font: inherit; font-size: 17px; padding: 12px; border: 0; border-radius: 10px; cursor: pointer; }
+  .clear { flex: 1; background: #e5e7eb; color: #222; }
+  .send { flex: 2; background: #1a73e8; color: #fff; }
+  .send:disabled { background: #9db8e8; }
+  .close { width: 100%; margin-top: 12px; background: #e5e7eb; color: #222; }
+  .msg { margin-top: 8px; color: #b42318; }
+  .ok { font-size: 18px; color: #067647; white-space: pre-line; margin: 0; }
+  .hint { color: #555; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="app"><div class="card"><p>讀取中，請稍等…</p></div></div>
+<noscript><div class="card"><p>請用手機的瀏覽器打開這一頁（要開啟 JavaScript）。</p></div></noscript>
+<script>
+(function () {
+  'use strict';
+  var DEFAULT_API = 'https://script.google.com/macros/s/AKfycbyF2V5QwwjokuzAScv6362ppZnefbeNjSloTP65PdAGPN7RL2rqu1QL1aWCiUICTQZc-g/exec'; // 大葉新進
+  var INK = '#14286e';
+  var q = new URLSearchParams(location.search);
+  var TOKEN = String(q.get('sign') || '').toLowerCase();
+  var API = String(q.get('api') || '');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(API)) API = DEFAULT_API; // 只送到 Apps Script
+  var tg = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
+  if (tg) { // 從 Telegram 小程式開的：拉滿、簽名時不要被下滑關掉
+    try { tg.ready(); tg.expand(); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
+  }
+  var app = document.getElementById('app');
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+
+  // 用 text/plain 送出，瀏覽器不會先發 OPTIONS 預檢（Apps Script 不處理預檢）；不帶 Google 的登入資料
+  function call(body) {
+    return fetch(API, {
+      method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  function fail(msg) {
+    app.innerHTML = '';
+    var c = el('div', 'card');
+    c.appendChild(el('h2', null, '沒辦法開啟簽名頁'));
+    c.appendChild(el('p', null, msg));
+    app.appendChild(c);
+  }
+
+  if (!/^[a-f0-9]{32}$/.test(TOKEN)) {
+    fail('連結不完整，請回到 Telegram，重新按一次簽名的按鈕。');
+    return;
+  }
+  call({ api: 'sign_info', token: TOKEN }).then(function (v) {
+    if (!v || !v.ok) return fail((v && v.error) || '連結已經失效，請回到 Telegram，重新按一次簽名的按鈕。');
+    render(v);
+  }).catch(function () {
+    fail('網路好像不太穩，請重新整理這一頁再試一次。');
+  });
+
+  function render(v) {
+    document.title = v.title || '簽名';
+    app.innerHTML = '';
+    var c1 = el('div', 'card');
+    c1.appendChild(el('h2', null, v.title || '簽名'));
+    (v.lines || []).forEach(function (s) { c1.appendChild(el('p', null, s)); });
+    if (v.docs && v.docs.length) {
+      c1.appendChild(el('p', null, '要簽的文件' + (v.docsNote ? '（' + v.docsNote + '）' : '') + '：'));
+      var ul = el('ul');
+      v.docs.forEach(function (s) { ul.appendChild(el('li', null, s)); });
+      c1.appendChild(ul);
+    }
+    if (v.where) c1.appendChild(el('p', null, v.where));
+    app.appendChild(c1);
+
+    if (v.img) {
+      var c2 = el('div', 'card');
+      var im = el('img');
+      im.alt = '路線圖';
+      im.src = 'data:image/png;base64,' + v.img;
+      c2.appendChild(im);
+      if (v.imgNote) c2.appendChild(el('p', null, v.imgNote));
+      app.appendChild(c2);
+    }
+
+    var box = el('div', 'card');
+    var ok = null;
+    if (v.agree) {
+      var lab = el('label', 'agree');
+      ok = el('input');
+      ok.type = 'checkbox';
+      lab.appendChild(ok);
+      lab.appendChild(el('span', null, v.agree));
+      box.appendChild(lab);
+    }
+    if (v.confirm) box.appendChild(el('p', 'bold', v.confirm));
+    box.appendChild(el('p', null, '請在框框裡用手指簽名：'));
+    var cv = el('canvas');
+    box.appendChild(cv);
+    var row = el('div', 'row');
+    var bClear = el('button', 'clear', '重簽');
+    var bSend = el('button', 'send', '確認送出');
+    row.appendChild(bClear);
+    row.appendChild(bSend);
+    box.appendChild(row);
+    var msg = el('div', 'msg');
+    box.appendChild(msg);
+    if (v.hint) box.appendChild(el('p', 'hint', v.hint));
+    app.appendChild(box);
+    pad(cv, bClear, bSend, msg, ok, box, v);
+  }
+
+  function pad(c, bClear, bSend, msg, ok, box, v) {
+    var x = c.getContext('2d');
+    var S = [];
+    var cur = null;
+    var n = 0;
+    function reset() {
+      var r = c.getBoundingClientRect();
+      var d = window.devicePixelRatio || 1;
+      c.width = r.width * d;
+      c.height = r.height * d;
+      x.setTransform(d, 0, 0, d, 0, 0);
+      x.clearRect(0, 0, r.width, r.height);
+      x.lineWidth = 2.8; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = INK; x.fillStyle = INK;
+      S = []; n = 0;
+    }
+    function pos(e) {
+      var r = c.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    c.addEventListener('pointerdown', function (e) {
+      var p = pos(e);
+      cur = [p];
+      S.push(cur);
+      x.beginPath(); x.arc(p.x, p.y, 1.4, 0, 6.3); x.fill();
+      try { c.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+    });
+    c.addEventListener('pointermove', function (e) {
+      if (!cur) return;
+      var p = pos(e);
+      var l = cur[cur.length - 1];
+      x.beginPath(); x.moveTo(l.x, l.y); x.lineTo(p.x, p.y); x.stroke();
+      cur.push(p);
+      n++;
+      e.preventDefault();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (k) { c.addEventListener(k, function () { cur = null; }); });
+    c.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false }); // 簽名時頁面不要跟著捲
+
+    // 只留簽名的範圍（透明背景、放大），蓋到文件上比較清楚
+    function crop() {
+      var a = 1e9, b = 1e9, e = -1e9, f = -1e9;
+      S.forEach(function (s) { s.forEach(function (p) { if (p.x < a) a = p.x; if (p.y < b) b = p.y; if (p.x > e) e = p.x; if (p.y > f) f = p.y; }); });
+      var m = 6, w = e - a + m * 2, h = f - b + m * 2, k = Math.min(3, 1200 / w, 600 / h);
+      var o = document.createElement('canvas');
+      o.width = Math.ceil(w * k); o.height = Math.ceil(h * k);
+      var g = o.getContext('2d');
+      g.setTransform(k, 0, 0, k, (m - a) * k, (m - b) * k);
+      g.lineWidth = 2.8; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = INK; g.fillStyle = INK;
+      S.forEach(function (s) {
+        g.beginPath();
+        if (s.length < 2) { g.arc(s[0].x, s[0].y, 1.4, 0, 6.3); g.fill(); return; }
+        g.moveTo(s[0].x, s[0].y);
+        for (var i = 1; i < s.length; i++) g.lineTo(s[i].x, s[i].y);
+        g.stroke();
+      });
+      return o.toDataURL('image/png');
+    }
+    function say(s) { msg.textContent = s; }
+
+    bClear.onclick = function () { reset(); say(''); };
+    bSend.onclick = function () {
+      if (ok && !ok.checked) { say('請先勾選上面的「我已經詳細看過…」'); return; }
+      if (n < 15) { say('請先在框框裡簽名'); return; }
+      bSend.disabled = true;
+      bClear.disabled = true;
+      say('送出中，請稍等（大約 10 秒）…');
+      call({ api: 'sign_submit', token: TOKEN, png: crop(), agreed: true }).then(function (r) {
+        if (!r || !r.ok) {
+          bSend.disabled = false;
+          bClear.disabled = false;
+          say('❌ ' + ((r && r.error) || '沒有送出成功，請再按一次「確認送出」'));
+          return;
+        }
+        box.innerHTML = '';
+        box.appendChild(el('p', 'ok', r.message || '✅ 已送出！可以關掉這個頁面，回到 Telegram。'));
+        if (tg) {
+          var bClose = el('button', 'close', '回到 Telegram');
+          bClose.onclick = function () { try { tg.close(); } catch (e) {} };
+          box.appendChild(bClose);
+        }
+      }).catch(function () {
+        bSend.disabled = false;
+        bClear.disabled = false;
+        say('❌ 網路好像不太穩，請再按一次「確認送出」');
+      });
+    };
+    reset();
+  }
+})();
+</script>
+</body>
+</html>
