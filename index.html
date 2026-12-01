@@ -964,7 +964,7 @@ async function submitPay() {
   const warn = (res.warnings || []).filter(Boolean);
   center(r.needSign ? '已簽收並交貨' : '已交貨',
     '訂單 ' + esc(o.id) + '　' + esc(method) + ' ' + amount() +
-    (r.needSign ? '<br>簽單已送給管理者和主管，經手人 ' + esc(handler) + ' 會收到確認訊息。' : '') +
+    (r.needSign ? '<br>簽單已送給管理者，經手人 ' + esc(handler) + ' 會收到確認訊息。' : '') +
     (warn.some(w => w.indexOf('交貨照片') !== -1) ? '' : '<br>交貨照片已和產品原始照片一起傳到審核群組。') +
     (method === '現金' ? '<br>請把現金交給管理者。' : '') +
     (warn.length ? '<br><span class="warn">' + warn.map(esc).join('<br>') + '</span>' : ''),
