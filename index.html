@@ -201,8 +201,28 @@
   .cnote { margin-top: 6px; font-size: 13px; font-weight: 600; color: #8a5a12; }
   input.chg { border-color: #b7791f; background: rgba(183, 121, 31, .08); }
   input[data-ci] { text-align: center; font-weight: 700; font-size: 17px; }
-  .srow-q input, .pkq input, input[data-ci] { -moz-appearance: textfield; }
-  .srow-q input::-webkit-inner-spin-button, .pkq input::-webkit-inner-spin-button, input[data-ci]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[data-mq] { text-align: center; font-weight: 700; font-size: 17px; }
+  .srow-q input, .pkq input, input[data-ci], input[data-mq] { -moz-appearance: textfield; }
+  .srow-q input::-webkit-inner-spin-button, .pkq input::-webkit-inner-spin-button, input[data-ci]::-webkit-inner-spin-button,
+  input[data-mq]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  /* 製造（需製造的產品、製造單、主動給貨） */
+  .subseg { overflow-x: auto; scrollbar-width: none; } .subseg::-webkit-scrollbar { display: none; } .subseg button { flex: none; }
+  .info-col small.mk { display: block; margin-top: 1px; }
+  b.mk, .info-col b.mk { display: inline; font-size: inherit; color: #8a5a12; }
+  .mkline { font-size: 13.5px; font-weight: 600; margin: -2px 0 8px; }
+  .mkline.wait { color: #8a5a12; } .mkline.ok { color: var(--accent); }
+  .mkbox { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(183, 121, 31, .1); }
+  .mkbox b { display: block; color: #8a5a12; } .mkbox span { display: block; font-size: 13px; color: var(--hint); margin-top: 2px; }
+  .badge.s-製造中 { color: #c05621; } .badge.s-待點收 { color: #b7791f; }
+  .sect { margin: 8px 4px 0; font-size: 13px; font-weight: 700; color: var(--hint); }
+  .waitnote { font-size: 13px; color: var(--hint); text-align: right; }
+  .sitem.no { opacity: .55; cursor: default; }
+  .srcl { display: inline-block; font-size: 12px; font-weight: 700; color: #8a5a12; background: rgba(183, 121, 31, .13);
+    padding: 1px 7px; border-radius: 99px; margin-left: 6px; vertical-align: 1px; }
+  .order .mbtns { display: flex; gap: 6px; margin-top: 10px; }
+  .order .mbtns button { flex: 1; padding: 10px 0; border-radius: 10px; font-size: 14px; font-weight: 700; }
+  .order .mbtns .sec2 { background: var(--bg); color: var(--accent); }
+  .fixq { margin-left: auto; font-size: 17px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -333,6 +353,20 @@ function limitHtml(p, q) {
     (over > 0 ? '超過 ' + over + esc(p.unit) + '，要申請加購' : left > 0 ? '今年還可買 ' + left + esc(p.unit) : '今年已買滿，可申請加購') + '</small>';
 }
 
+// 需製造（產品資料「現貨」填否）：庫存不夠也能下單，不夠的部分訂單成立時通知生產管理人製造
+const MAKE_MAX = 999;
+function shortOf(p, q) { return p.make ? Math.max(0, q - Math.max(0, p.avail)) : 0; }
+function makeLinesOf() { return cartLines().filter(l => shortOf(l.p, l.qty) > 0); }
+function makeDaysOf(ls) { return ls.reduce((m, l) => Math.max(m, l.p.days || 0), 0); }
+function makeCount() { return cartLines().reduce((s, l) => s + shortOf(l.p, l.qty), 0); }
+function availHtml(p, q) {
+  if (!p.make) return p.avail > 0 ? '剩 ' + p.avail + esc(p.unit) : '已售完';
+  const n = shortOf(p, q);
+  return (p.avail > 0 ? '現有 ' + p.avail + esc(p.unit) : '現在沒貨') +
+    (n ? '・<b class="mk">' + n + esc(p.unit) + '要製造</b>' : p.avail > 0 ? '' : '，下單後製造');
+}
+function makeTag(p) { return p.make ? ' <span class="tag">需製造' + (p.days ? '・約 ' + p.days + ' 天' : '') + '</span>' : ''; }
+
 async function load() {
   stopPoll();
   try {
@@ -341,7 +375,7 @@ async function load() {
     S.data = d;
     setPhotoCfg(d.photo);
     if (d.registered && d.user.proxyOnly) S.proxyOn = true;   // 公司總務帳號只能代客下單
-    if (d.registered) d.catalog.forEach(p => { if (S.cart[p.sku] > p.avail) S.cart[p.sku] = p.avail; });
+    if (d.registered) d.catalog.forEach(p => { if (!p.make && S.cart[p.sku] > p.avail) S.cart[p.sku] = p.avail; });   // 需製造的可以超過庫存
     render();
   } catch (e) { center('無法開啟員購', '連線失敗，請稍後再試'); }
 }
@@ -353,13 +387,15 @@ function render() {
     return;
   }
   const u = d.user;
-  if (ST.open && u.canProxy && hasStock()) { $app.innerHTML = ST.pick ? stockPickHtml() : stockFormHtml(); return; }   // 新增入庫單
-  if (S.tab === 'todo' && !u.canProxy) S.tab = 'shop';
+  if (ST.open && formOk()) { $app.innerHTML = ST.pick ? stockPickHtml() : stockFormHtml(); return; }   // 新增入庫單／製造通知／主動給貨
+  if (S.tab === 'todo' && !u.canProxy) S.tab = u.isMaker ? 'make' : 'shop';
+  if (S.tab === 'make' && (u.canProxy || !u.isMaker)) { S.tab = u.canProxy ? 'todo' : 'shop'; if (u.canProxy) ST.seg = 'make'; }
   let h = '<header><h1>大葉員購</h1><p>' + esc(u.name) + '・' + esc(u.identity) + (u.dept ? '・' + esc(u.dept) : '') + '</p></header>';
   const tabs = [['shop', '選購'], ['orders', '我的訂單' + (d.orders.length ? '（' + d.orders.length + '）' : '')]];
   if (u.canProxy) tabs.push(['todo', '待處理' + (d.todo.length ? '（' + d.todo.length + '）' : '')]);
+  else if (u.isMaker) { const nm = myOpenMakes(); tabs.push(['make', '製造' + (nm ? '（' + nm + '）' : '')]); }   // 生產管理人
   h += '<div class="tabs">' + tabs.map(t => '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>';
-  h += S.tab === 'shop' ? shopHtml() : S.tab === 'todo' ? todoHtml() : ordersHtml();
+  h += S.tab === 'shop' ? shopHtml() : S.tab === 'todo' ? todoHtml() : S.tab === 'make' ? makerHtml() : ordersHtml();
   if (S.sheet === 'cart') h += cartSheetHtml();
   if (S.sheet === 'newprod') h += newProdSheetHtml();
   $app.innerHTML = h;
@@ -388,17 +424,17 @@ function shopHtml() {
   const shown = d.catalog.filter(p => S.cat === '全部' || p.cat === S.cat);
   if (!shown.length) h += '<div class="empty">目前沒有上架的商品</div>';
   h += '<div class="list">' + shown.map(p => {
-    const q = S.cart[p.sku] || 0, price = priceOf(p), out = p.avail <= 0 || !(price > 0);
+    const q = S.cart[p.sku] || 0, price = priceOf(p), out = (!p.make && p.avail <= 0) || !(price > 0);
     return '<div class="item' + (out ? ' out' : '') + '">' +
       '<div class="thumbwrap"><div class="thumb">📦' + imgHtml(p.img, true) + (p.uploading ? '<span class="up">上傳中…</span>' : '') + '</div>' +
       (d.user.canPhoto ? camBtn(p.sku, '📷', 'cam') : '') + '</div>' +
-      '<div class="info-col"><b>' + esc(p.name) + (p.isNew ? ' <span class="tag">新產品</span>' : '') + '</b><small>' + esc(p.spec) + (p.spec ? '・' : '') + (p.avail > 0 ? '剩 ' + p.avail + esc(p.unit) : '已售完') + '</small>' + limitHtml(p, q) +
+      '<div class="info-col"><b>' + esc(p.name) + (p.isNew ? ' <span class="tag">新產品</span>' : '') + makeTag(p) + '</b><small>' + esc(p.spec) + (p.spec ? '・' : '') + availHtml(p, q) + '</small>' + limitHtml(p, q) +
       '<div class="price">' + (price > 0 ? money(price) + '<small> /' + esc(p.unit) + '</small>' : '未定價') + '</div></div>' +
       '<div class="step">' + (q > 0 ? '<button data-dec="' + esc(p.sku) + '">−</button><span>' + q + '</span>' : '') +
-      '<button class="add" data-inc="' + esc(p.sku) + '"' + (out || q >= p.avail ? ' disabled' : '') + '>+</button></div></div>';
+      '<button class="add" data-inc="' + esc(p.sku) + '"' + (out || q >= (p.make ? MAKE_MAX : p.avail) ? ' disabled' : '') + '>+</button></div></div>';
   }).join('') + '</div>';
-  const n = cartLines().reduce((s, l) => s + l.qty, 0);
-  h += '<div class="bar"><div class="sum"><small>已選 ' + n + ' 件</small><b>' + money(cartTotal()) + '</b></div>' +
+  const n = cartLines().reduce((s, l) => s + l.qty, 0), mk = makeCount();
+  h += '<div class="bar"><div class="sum"><small>已選 ' + n + ' 件' + (mk ? '・其中 ' + mk + ' 件要製造' : '') + '</small><b>' + money(cartTotal()) + '</b></div>' +
        '<button class="cta" id="openCart"' + (n ? '' : ' disabled') + '>確認訂單</button></div>';
   return h;
 }
@@ -406,17 +442,27 @@ function shopHtml() {
 function cartInfoText() {
   if (extraLines().length) return '超過限購數量，送出後要先由管理者確認加購' + (needsPriceCheck() ? '和價格' : '') + '，確認後才能付款。';
   if (needsPriceCheck()) return '含新產品或申請改價，送出後要先確認價格，確認後才能付款。';
+  if (S.proxyOn && makeLinesOf().length) return '有要製造的品項：送出後先不收款，做好入庫後，在「待處理」現場收款、交貨。';
   return S.proxyOn ? '送出後直接開現場收款頁收款，客人簽名後交貨。' : '送出後就可以付款（轉帳、全支付、台灣Pay），確認收款後交貨。';
 }
 function submitLabel() {
   if (S.busy) return '送出中…';
   if (extraLines().length) return '送出加購申請';
-  return needsPriceCheck() ? '送出，等價格確認' : S.proxyOn ? '送出並收款' : '送出訂單';
+  return needsPriceCheck() ? '送出，等價格確認' : S.proxyOn && !makeLinesOf().length ? '送出並收款' : '送出訂單';
 }
 function reqTotalText() {
   return '照希望單價合計 ' + money(cartLines().reduce((s, l) => s + (wantOf(l) || l.price) * l.qty, 0));
 }
+function makeBoxHtml() {
+  const mk = makeLinesOf();
+  if (!mk.length) return '';
+  const d = makeDaysOf(mk), when = needsPriceCheck() || extraLines().length ? '確認後' : '訂單送出後';
+  return '<b>🏭 有 ' + mk.length + ' 項要製造，做好才能交貨</b><span>' + mk.map(l => esc(l.p.name) + ' ' + shortOf(l.p, l.qty) + esc(l.p.unit)).join('、') +
+    (d ? '，大約 ' + d + ' 天' : '') + '。</span><span>' + when + '就會通知生產。' +
+    (S.proxyOn ? '做好入庫後才能現場收款、交貨。' : '可以先付款，也可以等做好，到總務那裡付款、拿貨。') + '</span>';
+}
 function updateCartMeta() {
+  if ($('mkBox')) $('mkBox').innerHTML = makeBoxHtml();
   if ($('cartInfo')) $('cartInfo').textContent = cartInfoText();
   if ($('submit')) $('submit').textContent = submitLabel();
   if ($('reqTotal')) $('reqTotal').textContent = reqTotalText();
@@ -430,6 +476,11 @@ function cartSheetHtml() {
     if (overOf(l) > 0) {
       h += '<div class="reqline overline">超過限購：每年限購 ' + l.p.limit + '，今年已買 ' + (l.p.bought || 0) + '，這次 ' + l.qty + esc(l.p.unit) + '</div>';
     }
+    const mkn = shortOf(l.p, l.qty);
+    if (mkn) {
+      h += '<div class="reqline"><span>' + (l.p.avail > 0 ? '現有 ' + l.p.avail + esc(l.p.unit) + '・' : '') + '<b class="mk">' + mkn + esc(l.p.unit) + '要製造</b>' +
+        (l.p.days ? '（約 ' + l.p.days + ' 天）' : '') + '</span></div>';
+    }
     if (S.reqOn) {
       h += '<div class="reqline"><span>希望單價（原價 ' + money(l.price) + '）</span><input type="number" inputmode="numeric" min="1" data-req="' + esc(l.p.sku) + '" value="' +
         esc(S.reqPrices[l.p.sku] === undefined ? '' : S.reqPrices[l.p.sku]) + '" placeholder="' + l.price + '"></div>';
@@ -437,6 +488,8 @@ function cartSheetHtml() {
   });
   h += '<div class="total"><span>合計</span><span>' + money(cartTotal()) + '</span></div>';
   if (S.reqOn) h += '<div class="reqsum" id="reqTotal">' + esc(reqTotalText()) + '</div>';
+  const mkb = makeBoxHtml();
+  h += '<div class="mkbox" id="mkBox"' + (mkb ? '' : ' hidden') + '>' + mkb + '</div>';
   h += '<label class="chk"><input type="checkbox" id="reqOn"' + (S.reqOn ? ' checked' : '') + '><span>申請改價（要寫原因，確認價格後才能付款）</span></label>';
   if (S.reqOn) h += '<textarea id="reqReason" maxlength="200" placeholder="改價原因（必填），例如：外箱瑕疵、量多">' + esc(S.reqReason) + '</textarea>';
   if (extraLines().length) {
@@ -477,10 +530,12 @@ function orderCardHtml(o, showBuyer) {
     (showBuyer ? '<div class="who">' + esc(o.identity) + '：' + esc(o.buyer) + '</div>' : '') +
     '<ul>' + o.lines.map(l => '<li>' + esc(l.name) + ' × ' + l.qty + esc(l.unit) + '</li>').join('') + '</ul>' +
     (o.reason ? '<div class="note-bad">沒有通過確認：' + esc(o.reason) + '</div>' : '') +
+    (o.make ? '<div class="mkline ' + (o.wait ? 'wait' : 'ok') + '">🏭 ' + esc(o.make) + '</div>' : '') +   // 等製造／製造完成
     (o.hint ? '<div class="note-ok">' + esc(o.hint) + '</div>' : '') +
     '<div class="foot"><span>' + esc(o.time) + '　<b>' + money(o.total) + '</b>' + (o.pay ? '・' + esc(o.pay) : '') + '</span><span class="btns">' +
     (o.canCancel && S.tab === 'orders' ? '<button class="ghost" data-cancel="' + esc(o.id) + '">取消</button>' : '') +
-    (o.act ? '<button class="mini" data-pay="' + esc(o.id) + '">' + (o.act === 'collect' ? '現場收款' : '交貨') + '</button>' : '') +
+    (o.act && o.wait ? '<span class="waitnote">做好才能' + (o.act === 'collect' ? '收款交貨' : '交貨') + '</span>' : '') +
+    (o.act && !o.wait ? '<button class="mini" data-pay="' + esc(o.id) + '">' + (o.act === 'collect' ? '現場收款' : '交貨') + '</button>' : '') +
     '</span></div></div>';
 }
 function ordersHtml() {
@@ -490,11 +545,15 @@ function ordersHtml() {
 }
 function todoHtml() {
   let h = '';
-  if (hasStock()) {   // 待處理分成「收款・交貨」和「入庫」
-    const n = S.data.todo.length;
-    h += '<div class="subseg"><button data-stseg="orders" class="' + (ST.seg === 'orders' ? 'on' : '') + '">收款・交貨' + (n ? '（' + n + '）' : '') + '</button>' +
-      '<button data-stseg="stock" class="' + (ST.seg === 'stock' ? 'on' : '') + '">入庫</button></div>';
-    if (ST.seg === 'stock') return h + stockListHtml();
+  const u = S.data.user, showMake = Array.isArray(S.data.makes) || !!u.isMaker;
+  if (hasStock() || showMake) {   // 待處理分成「收款・交貨」「入庫」「製造」
+    const n = S.data.todo.length, nm = dlOpenMakes() + (u.isMaker ? myOpenMakes() : 0);
+    const segs = [['orders', '收款・交貨' + (n ? '（' + n + '）' : '')]];
+    if (hasStock()) segs.push(['stock', '入庫']);
+    if (showMake) segs.push(['make', '製造' + (nm ? '（' + nm + '）' : '')]);
+    h += '<div class="subseg">' + segs.map(x => '<button data-stseg="' + x[0] + '" class="' + (ST.seg === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>';
+    if (ST.seg === 'stock' && hasStock()) return h + stockListHtml();
+    if (ST.seg === 'make' && showMake) return h + (u.isMaker ? makerHtml() : '') + (Array.isArray(S.data.makes) ? makeListHtml() : '');
   }
   const os = S.data.todo;
   if (!os.length) return h + '<div class="empty">目前沒有要收款或交貨的訂單</div>';
@@ -505,7 +564,37 @@ function todoHtml() {
 // 待處理 › 入庫：入庫單清單。新增入庫單一次可以多項：打字搜尋品號／品名，或從產品清單看照片選；
 // 送出後 bot 私訊入庫確認的人（管理者、陳秀敏等），確認後才加進庫存。
 
-const ST = { seg: 'orders', open: false, pick: false, rows: [], adding: true, q: '', note: '', cat: '全部', pq: '', pickQty: {}, busy: false };
+const ST = { seg: 'orders', open: false, pick: false, rows: [], adding: true, q: '', note: '', cat: '全部', pq: '', pickQty: {}, busy: false,
+             mode: 'stock', drafts: {} };   // mode：stock 入庫單（總務）、make 製造通知（總務備貨）、give 主動給貨（生產管理人）
+const FORM = {
+  stock: { title: '新增入庫單', name: '入庫單', verb: '入庫', qty: '入庫數量', after: '入庫後 ', go: '送出確認', api: 'stockSubmit' },
+  make: { title: '新增製造通知', name: '製造通知', verb: '製造', qty: '製造數量', after: '做好後 ', go: '送出製造通知', api: 'makeSubmit' },
+  give: { title: '主動給貨', name: '主動給貨', verb: '給貨', qty: '給貨數量', after: '入庫後 ', go: '送出點收', api: 'giveSubmit' }
+};
+const FM = () => FORM[ST.mode];
+function formOk() {
+  const u = S.data.user;
+  return hasStock() && (ST.mode === 'give' ? !!u.isMaker : !!u.canProxy);
+}
+function draftText(mode) {
+  const n = mode === ST.mode ? ST.rows.length : ST.drafts[mode] ? ST.drafts[mode].rows.length : 0;
+  return n ? '・草稿 ' + n + ' 項' : '';
+}
+/** 換表單模式：各模式的草稿分開放 */
+function setMode(mode) {
+  if (ST.mode === mode) return;
+  ST.drafts[ST.mode] = { rows: ST.rows, note: ST.note };
+  const d = ST.drafts[mode] || { rows: [], note: '' };
+  ST.rows = d.rows; ST.note = d.note; ST.mode = mode; ST.q = ''; ST.adding = !ST.rows.length;
+}
+/** 表單返回、送出後回到哪裡 */
+function formHome() {
+  const u = S.data.user;
+  if (ST.mode === 'stock') { S.tab = 'todo'; ST.seg = 'stock'; }
+  else if (ST.mode === 'make' || u.canProxy) { S.tab = 'todo'; ST.seg = 'make'; }
+  else S.tab = 'make';
+}
+function formBack() { return ST.mode === 'give' && !S.data.user.canProxy ? '‹ 製造' : '‹ 待處理'; }
 const GRID_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px">' +
   '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
 
@@ -516,7 +605,8 @@ function stockSku(sku) {
 function reviewerText() { const n = S.data.stockReviewers || []; return n.length ? n.join('或') : '入庫確認的人'; }
 const qn = v => { const n = Math.floor(Number(v)); return n > 0 ? n : 0; };
 function stockSum(rows) { return rows.reduce((s, r) => s + qn(r.qty), 0); }
-function afterText(p, v) { const q = qn(v); return q ? '入庫後 ' + (p.stock + q) : ''; }
+function afterText(p, v) { const q = qn(v); return q ? FM().after + (p.stock + q) : ''; }
+function pickable(p) { return ST.mode !== 'make' || !!p.make; }   // 製造通知只能選需製造的產品
 /** 品號、品名、規格都可以搜，空白隔開的每個字都要有 */
 function stockMatches(q) {
   const keys = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -526,7 +616,7 @@ function stockMatches(q) {
 
 function stockListHtml() {
   const list = S.data.stockins || [];
-  let h = '<div class="list"><button class="linkbtn" id="stNew">＋ 新增入庫單（一次可以多項）' + (ST.rows.length ? '・草稿 ' + ST.rows.length + ' 項' : '') + '</button>';
+  let h = '<div class="list"><button class="linkbtn" id="stNew">＋ 新增入庫單（一次可以多項）' + draftText('stock') + '</button>';
   if (!list.length) h += '<div class="empty">還沒有入庫單</div>';
   return h + list.map(stockCardHtml).join('') + '</div>';
 }
@@ -537,40 +627,58 @@ function stockQtyText(l) {
 }
 function stockCardHtml(s) {
   const st = s.status;
-  let h = '<div class="order"><div class="top"><b>' + esc(s.id) + '</b><span class="badge s-' + esc(st) + '">' + esc(st) + '</span></div>';
-  if (st === '待確認') h += '<div class="who">已送' + esc(reviewerText()) + '確認，確認後才會加進庫存</div>';
+  let h = '<div class="order"><div class="top"><b>' + esc(s.id) + (s.src ? '<span class="srcl">🏭 ' + esc(s.src) + '</span>' : '') + '</b><span class="badge s-' + esc(st) + '">' + esc(st) + '</span></div>';
+  if (s.src) h += '<div class="who">' + esc(s.creator) + '（生產管理人）送的' + (st === '待確認' ? '，點收後才會加進庫存' : '') + '</div>';
+  else if (st === '待確認') h += '<div class="who">已送' + esc(reviewerText()) + '確認，確認後才會加進庫存</div>';
   if (st === '已退回') h += '<div class="note-bad" style="margin:6px 0 0">退回原因：' + esc(s.reason) + '（' + esc(s.by) + '）</div>';
   h += '<ul>' + s.lines.map(l => '<li>' + esc(l.name) + (l.spec ? ' ' + esc(l.spec) : '') + ' × ' + stockQtyText(l) + '</li>').join('') + '</ul>';
   if (s.note) h += '<div class="who" style="margin:-2px 0 8px">備註：' + esc(s.note) + '</div>';
   h += '<div class="foot"><span>' + esc(s.time) + '　<b>共 ' + s.total + ' 件</b>' +
     (st === '已入庫' ? '<br><small class="hint3">' + esc(s.by) + ' ' + esc(s.byTime) + ' 確認</small>' : '') +
     (st === '已撤回' ? '<br><small class="hint3">已撤回</small>' : '') + '</span><span class="btns">' +
-    (st === '待確認' ? '<button class="ghost" data-stwd="' + esc(s.id) + '">撤回</button>' : '') +
-    (st === '已退回' || st === '已撤回' ? '<button class="mini" data-stre="' + esc(s.id) + '">改好再送</button>' : '') +
+    (st === '待確認' && !s.src ? '<button class="ghost" data-stwd="' + esc(s.id) + '">撤回</button>' : '') +
+    ((st === '已退回' || st === '已撤回') && !s.src ? '<button class="mini" data-stre="' + esc(s.id) + '">改好再送</button>' : '') +
     '</span></div></div>';
   return h;
 }
 
+function formSubText() {
+  const u = S.data.user;
+  if (ST.mode === 'make') return esc(u.name) + '・備貨用，送給生產管理人';
+  if (ST.mode === 'give') return esc(u.name) + '・' + esc(reviewerText()) + '點收後才加進庫存';
+  return esc(u.name) + '・' + esc(reviewerText()) + '確認後，才會加進庫存';
+}
+function formTipText() {
+  if (ST.mode === 'make') return '只能選「需製造」的產品，現貨的進貨照舊用入庫單。做好後生產管理人回報，' + esc(reviewerText()) + '點收後才加進庫存。';
+  if (ST.mode === 'give') return '沒有製造通知、做了多的要入庫時用，例如做同一個產品時順道多做的。現貨、需製造的產品都可以選。做給製造通知的，請在那張製造通知按「已完成」或「多給」。';
+  return '可以一次輸入多項：打品號或品名搜尋，或按「從產品清單選」看照片挑。';
+}
+/** 主動給貨：這個產品有還沒完成的製造通知（避免同一批貨送兩次） */
+function openMakeFor(sku) { return ST.mode === 'give' ? (S.data.myMakes || []).find(m => m.status === '製造中' && m.lines.some(l => l.sku === sku)) : null; }
 function stockFormHtml() {
-  let h = '<header><button class="backlink" id="stBack">‹ 待處理</button><h1>新增入庫單</h1><p>' + esc(S.data.user.name) + '・' + esc(reviewerText()) + '確認後，才會加進庫存</p></header>';
-  h += '<div class="tip">可以一次輸入多項：打品號或品名搜尋，或按「從產品清單選」看照片挑。</div><div class="list">';
+  let h = '<header><button class="backlink" id="stBack">' + formBack() + '</button><h1>' + FM().title + '</h1><p>' + formSubText() + '</p></header>';
+  h += '<div class="tip">' + formTipText() + '</div><div class="list">';
   h += ST.rows.map(stockRowHtml).join('');
   if (ST.adding) h += stockSearchHtml();
   h += '</div><div class="pickrow2">' + (ST.adding ? '' : '<button class="linkbtn" id="stAdd">＋ 打字加一項</button>') +
     '<button class="linkbtn" id="stPick">' + GRID_ICON + ' 從產品清單選</button></div>';
-  h += '<label class="fld stnote">備註（選填）<input id="stNote" maxlength="200" placeholder="例如：11/24 工廠送來、送貨單號" value="' + esc(ST.note) + '"></label>';
-  h += '<div class="bar"><div class="sum"><small id="stCount">入庫單・' + ST.rows.length + ' 項</small><b id="stTotal">共 ' + stockSum(ST.rows) + ' 件</b></div>' +
-    '<button class="cta" id="stSubmit"' + (ST.busy ? ' disabled' : '') + '>' + (ST.busy ? '送出中…' : '送出確認') + '</button></div>';
+  const ph = ST.mode === 'make' ? '例如：年底展售會' : ST.mode === 'give' ? '例如：做 MF261205-002 時順道多做' : '例如：11/24 工廠送來、送貨單號';
+  h += '<label class="fld stnote">備註（選填）<input id="stNote" maxlength="200" placeholder="' + esc(ph) + '" value="' + esc(ST.note) + '"></label>';
+  h += '<div class="bar"><div class="sum"><small id="stCount">' + FM().name + '・' + ST.rows.length + ' 項</small><b id="stTotal">共 ' + stockSum(ST.rows) + ' 件</b></div>' +
+    '<button class="cta" id="stSubmit"' + (ST.busy ? ' disabled' : '') + '>' + (ST.busy ? '送出中…' : FM().go) + '</button></div>';
   return h;
 }
 function stockRowHtml(r, i) {
   const p = stockSku(r.sku);
   return '<div class="srow"><div class="srow-top"><span class="sidx">' + (i + 1) + '</span><div class="lthumb">📦' + imgHtml(p.img, true) + '</div>' +
     '<div class="info-col"><b>' + esc(p.name) + (p.off ? ' <span class="tag">未上架</span>' : '') + '</b><small>' + esc(p.sku) + (p.spec ? '・' + esc(p.spec) : '') +
+    (ST.mode !== 'stock' && !p.missing ? (p.make ? '・需製造' : '・現貨') : '') +
     (p.missing ? '・<span class="zero">產品資料裡找不到</span>' : '・目前 ' + p.stock + esc(p.unit)) + '</small></div>' +
     '<button class="xbtn" data-strm="' + i + '" aria-label="刪除第 ' + (i + 1) + ' 項">✕</button></div>' +
-    '<div class="srow-q"><label for="sq' + i + '">入庫數量</label><input id="sq' + i + '" type="number" inputmode="numeric" min="1" step="1" enterkeyhint="next" data-sq="' + i +
-    '" value="' + esc(r.qty) + '" placeholder="數量"><span>' + esc(p.unit) + '</span><span class="safter" id="sa' + i + '">' + afterText(p, r.qty) + '</span></div></div>';
+    '<div class="srow-q"><label for="sq' + i + '">' + FM().qty + '</label><input id="sq' + i + '" type="number" inputmode="numeric" min="1" step="1" enterkeyhint="next" data-sq="' + i +
+    '" value="' + esc(r.qty) + '" placeholder="數量"><span>' + esc(p.unit) + '</span><span class="safter" id="sa' + i + '">' + afterText(p, r.qty) + '</span></div>' +
+    (openMakeFor(r.sku) ? '<div class="cnote" style="padding-left:32px">這個產品有製造通知 ' + esc(openMakeFor(r.sku).id) + ' 還沒完成；做給那張的，請在製造通知按「已完成」或「多給」</div>' : '') +
+    '</div>';
 }
 function stockSearchHtml() {
   const n = ST.rows.length + 1;
@@ -585,17 +693,21 @@ function suggHtml() {
   if (!list.length) return '<div class="shint">找不到「' + esc(ST.q.trim()) + '」，產品資料裡要先有這個產品</div>';
   return list.slice(0, 8).map(p => {
     const at = ST.rows.findIndex(r => r.sku === p.sku);
-    return '<button class="sitem' + (at >= 0 ? ' dim' : '') + '" data-stsel="' + esc(p.sku) + '"><div class="lthumb">📦' + imgHtml(p.img) + '</div>' +
+    const inner = '<div class="lthumb">📦' + imgHtml(p.img) + '</div>' +
       '<span class="info-col"><b>' + esc(p.name) + (p.off ? ' <span class="tag">未上架</span>' : '') + '</b><small>' + esc(p.sku) + (p.spec ? '・' + esc(p.spec) : '') +
-      (at >= 0 ? '・已在第 ' + (at + 1) + ' 項' : '・目前 ' + p.stock + esc(p.unit)) + '</small></span>' + (at >= 0 ? '' : '<span class="go">選這個</span>') + '</button>';
+      (ST.mode !== 'stock' ? (p.make ? '・需製造' : '・現貨') : '') +
+      (!pickable(p) ? '，進貨請用入庫單' : at >= 0 ? '・已在第 ' + (at + 1) + ' 項' : '・目前 ' + p.stock + esc(p.unit)) + '</small></span>';
+    if (!pickable(p)) return '<div class="sitem no">' + inner + '</div>';
+    return '<button class="sitem' + (at >= 0 ? ' dim' : '') + '" data-stsel="' + esc(p.sku) + '">' + inner + (at >= 0 ? '' : '<span class="go">選這個</span>') + '</button>';
   }).join('') + (list.length > 8 ? '<div class="shint">還有 ' + (list.length - 8) + ' 項，請多打幾個字</div>' : '');
 }
 function updateStockMeta() {
-  if ($('stCount')) $('stCount').textContent = '入庫單・' + ST.rows.length + ' 項';
+  if ($('stCount')) $('stCount').textContent = FM().name + '・' + ST.rows.length + ' 項';
   if ($('stTotal')) $('stTotal').textContent = '共 ' + stockSum(ST.rows) + ' 件';
 }
 
-function openStockForm() {
+function openStockForm(mode) {
+  setMode(mode || 'stock');
   ST.open = true; ST.pick = false;
   if (!ST.rows.length) ST.adding = true;
   render(); window.scrollTo(0, 0);
@@ -639,31 +751,32 @@ function closePick() {
   ST.rows = mergedRows();
   ST.pick = false; ST.q = ''; ST.adding = !ST.rows.length;
   render(); window.scrollTo(0, 0);
-  if (ST.rows.length) toast('入庫單現在有 ' + ST.rows.length + ' 項');
+  if (ST.rows.length) toast(FM().name + '現在有 ' + ST.rows.length + ' 項');
 }
 function stockPickHtml() {
-  const cats = ['全部'].concat([...new Set(S.data.stockCatalog.map(p => p.cat))]);
-  let h = '<header><button class="backlink" id="stPickBack">‹ 入庫單</button><h1>從產品清單選</h1><p>看照片挑，在要入庫的產品填數量，可以一次選很多項</p></header>';
+  const cats = ['全部'].concat([...new Set(S.data.stockCatalog.filter(pickable).map(p => p.cat))]);
+  let h = '<header><button class="backlink" id="stPickBack">‹ ' + FM().name + '</button><h1>從產品清單選</h1><p>看照片挑，在要' + FM().verb + '的產品填數量，可以一次選很多項' +
+    (ST.mode === 'make' ? '（只列需製造的產品）' : '') + '</p></header>';
   h += '<div class="sbox page"><input id="stPq" type="search" autocomplete="off" placeholder="搜尋品號或品名" value="' + esc(ST.pq) + '" aria-label="搜尋品號或品名"></div>';
   if (cats.length > 2) h += '<div class="chips">' + cats.map(c => '<button data-stcat="' + esc(c) + '" class="' + (c === ST.cat ? 'on' : '') + '">' + esc(c) + '</button>').join('') + '</div>';
   h += '<div class="list" id="stPlist">' + pickListHtml() + '</div>';
   const m = mergedRows();
   h += '<div class="bar"><div class="sum"><small id="stPcount">已選 ' + m.length + ' 項</small><b id="stPtotal">共 ' + stockSum(m) + ' 件</b></div>' +
-    '<button class="cta" id="stPickDone">加入入庫單</button></div>';
+    '<button class="cta" id="stPickDone">加入' + FM().name + '</button></div>';
   return h;
 }
 function pickListHtml() {
   const k = ST.pq.trim();
-  const list = (k ? stockMatches(k) : S.data.stockCatalog).filter(p => ST.cat === '全部' || p.cat === ST.cat);
+  const list = (k ? stockMatches(k) : S.data.stockCatalog).filter(p => pickable(p) && (ST.cat === '全部' || p.cat === ST.cat));
   if (!list.length) return '<div class="empty">' + (k ? '找不到「' + esc(k) + '」' : '這個分類沒有產品') + '</div>';
   return list.map(p => {
     const v = ST.pickQty[p.sku] === undefined ? '' : ST.pickQty[p.sku];
     return '<div class="item pk' + (qn(v) ? ' sel' : '') + '" id="pk_' + esc(p.sku) + '"><div class="thumb">📦' + imgHtml(p.img, true) + '</div>' +
       '<div class="info-col"><b>' + esc(p.name) + (p.off ? ' <span class="tag">未上架</span>' : '') + '</b>' +
       '<small class="blk">' + esc(p.sku) + (p.spec ? '・' + esc(p.spec) : '') + '</small>' +
-      '<small class="blk' + (p.stock ? '' : ' zero') + '">目前庫存 ' + p.stock + esc(p.unit) + '</small></div>' +
+      '<small class="blk' + (p.stock ? '' : ' zero') + '">' + (ST.mode !== 'stock' ? (p.make ? '需製造・' : '現貨・') : '') + '目前庫存 ' + p.stock + esc(p.unit) + '</small></div>' +
       '<div class="pkq"><input type="number" inputmode="numeric" min="0" step="1" data-pk="' + esc(p.sku) + '" value="' + esc(v) + '" placeholder="數量" aria-label="' +
-      esc(p.name) + '的入庫數量"><small id="pa_' + esc(p.sku) + '">' + afterText(p, v) + '</small></div></div>';
+      esc(p.name) + '的' + FM().qty + '"><small id="pa_' + esc(p.sku) + '">' + afterText(p, v) + '</small></div></div>';
   }).join('');
 }
 function updatePickMeta() {
@@ -674,7 +787,7 @@ function updatePickMeta() {
 
 async function submitStock() {
   if (ST.busy) return;
-  if (!ST.rows.length) return toast('請先加入要入庫的產品');
+  if (!ST.rows.length) return toast('請先加入要' + FM().verb + '的產品');
   const bad = ST.rows.findIndex(r => !qn(r.qty) || Number(r.qty) !== qn(r.qty));
   if (bad >= 0) {
     const el = $('sq' + bad);
@@ -683,14 +796,23 @@ async function submitStock() {
   }
   ST.busy = true; render();   // 按下後立刻停用按鈕，避免重複送出
   let r;
-  try { r = await api('stockSubmit', { items: ST.rows.map(x => ({ sku: x.sku, qty: qn(x.qty) })), note: ST.note.trim() }); }
+  try { r = await api(FM().api, { items: ST.rows.map(x => ({ sku: x.sku, qty: qn(x.qty) })), note: ST.note.trim() }); }
   catch (e) { r = { ok: false, error: '連線失敗，請再試一次' }; }
   ST.busy = false;
   if (!r.ok) { toast(r.error); return r.refresh ? load() : render(); }
   ST.rows = []; ST.note = ''; ST.q = ''; ST.adding = true; ST.open = false;
   buzz('medium');
+  const warn = r.warning ? '<br><span class="warn">' + esc(r.warning) + '</span>' : '';
+  if (ST.mode === 'make') {
+    return center('製造通知已送出', '製造單 ' + esc(r.id) + '　共 ' + r.count + ' 項・' + r.total + ' 件<br>已通知生產管理人' +
+      (r.makers && r.makers.length ? ' ' + esc(r.makers.join('、')) : '') + '。做好回報、點收後，才會加進庫存。' + warn, ['stDone', '回到製造單']);
+  }
+  if (ST.mode === 'give') {
+    return center('主動給貨已送出', '給貨單 ' + esc(r.id) + '　共 ' + r.count + ' 項・' + r.total + ' 件<br>已通知 ' + esc((r.reviewers || []).join('、')) +
+      ' 點收，點收後才會加進庫存，也會通知總務。' + warn, ['stDone', '回到製造']);
+  }
   center('入庫單已送出', '入庫單 ' + esc(r.id) + '　共 ' + r.count + ' 項・' + r.total + ' 件<br>已通知 ' + esc((r.reviewers || []).join('、')) + ' 確認，確認後才會加進庫存。' +
-    (r.warning ? '<br><span class="warn">' + esc(r.warning) + '</span>' : ''), ['stDone', '回到入庫單']);
+    warn, ['stDone', '回到入庫單']);
 }
 async function withdrawStock(id) {
   if (!(await ask('確定要撤回入庫單 ' + id + ' 嗎？撤回後確認的人就不用處理了。'))) return;
@@ -699,14 +821,105 @@ async function withdrawStock(id) {
   toast(r.ok ? '已撤回 ' + id : r.error);
   load();
 }
-async function redoStock(id) {
-  const s = (S.data.stockins || []).find(x => x.id === id);
+async function redoStock(id, mode) {
+  mode = mode || 'stock';
+  const s = ((mode === 'give' ? S.data.gives : S.data.stockins) || []).find(x => x.id === id);
   if (!s) return;
-  if (ST.rows.length && !(await ask('入庫單草稿還有 ' + ST.rows.length + ' 項，要換成 ' + id + ' 的內容嗎？'))) return;
+  setMode(mode);
+  if (ST.rows.length && !(await ask(FM().name + '草稿還有 ' + ST.rows.length + ' 項，要換成 ' + id + ' 的內容嗎？'))) return;
   ST.rows = s.lines.map(l => ({ sku: l.sku, qty: String(l.qty) }));
   ST.note = s.note || ''; ST.q = ''; ST.adding = false; ST.open = true; ST.pick = false;
   render(); window.scrollTo(0, 0);
   toast('已帶入 ' + id + ' 的品項，改好後再送出');
+}
+
+// ===================== 製造（總務：製造單；生產管理人：製造通知、主動給貨）=====================
+
+function dlOpenMakes() { return (S.data.makes || []).filter(m => m.status === '製造中' || m.status === '待點收').length; }
+function myOpenMakes() { return (S.data.myMakes || []).filter(m => m.status === '製造中').length; }
+function makeSrcHtml(m, forMaker) {
+  if (m.from === '訂單') return '訂單 ' + esc(m.orderId) + ' ' + esc(m.buyer) + (forMaker && m.days ? '・買方約等 ' + m.days + ' 天' : '');
+  return '備貨' + (m.by && (forMaker || m.by !== S.data.user.name) ? '（' + esc(m.by) + ' 開的）' : '') + (m.note ? '・' + esc(m.note) : '');
+}
+function makeQtyText(l) {
+  const d = l.done === null || l.done === undefined ? null : l.done;
+  return (d === null ? l.qty : d) + esc(l.unit) + (d !== null && d !== l.qty ? '（申請 ' + l.qty + '）' : '');
+}
+/** 製造單卡片。as：dl 總務（可以撤回）、mk 生產管理人（已完成、多給） */
+function makeCardHtml(m, as) {
+  const st = m.status, req = m.lines.reduce((t, l) => t + l.qty, 0);
+  const given = m.lines.reduce((t, l) => t + (l.done === null || l.done === undefined ? 0 : l.done), 0);
+  let h = '<div class="order"><div class="top"><b>' + esc(m.id) + '</b><span class="badge s-' + esc(st) + '">' + esc(st === '待點收' ? '等點收' : st) + '</span></div>';
+  h += '<div class="who">' + makeSrcHtml(m, as === 'mk') + '</div>';
+  h += '<ul>' + m.lines.map(l => '<li>' + esc(l.name) + (l.spec ? ' ' + esc(l.spec) : '') + ' × ' + makeQtyText(l) + '</li>').join('') + '</ul>';
+  let foot = esc(m.time);
+  if (st === '待點收') foot += '<br><small class="hint3">' + esc(m.reporter) + ' ' + esc(m.reportTime) + ' 按已完成，等點收（' + esc(m.stockinId) + '）</small>';
+  if (st === '已完成') foot += '<br><small class="hint3">給 ' + given + ' 件' + (given > req ? '（多給 ' + (given - req) + '）' : '') +
+    (m.checkBy ? '・' + esc(m.checkBy) + ' ' + esc(m.checkTime) + ' 點收' : '') + '</small>';
+  if (st === '已撤回') foot += '<br><small class="hint3">' + esc(m.withdrawBy) + ' ' + esc(m.withdrawTime) + ' 撤回</small>';
+  h += '<div class="foot"><span>' + foot + '</span><span class="btns">' +
+    (as === 'dl' && st === '製造中' ? '<button class="ghost" data-mkwd="' + esc(m.id) + '">撤回</button>' : '') + '</span></div>';
+  if (as === 'mk' && st === '製造中') {
+    h += '<div class="mbtns"><button class="mini" data-mkdone="' + esc(m.id) + '">✅ 已完成（' + req + ' 件）</button>' +
+      '<button class="sec2" data-mkmore="' + esc(m.id) + '">➕ 多給（改數量）</button></div>';
+  }
+  return h + '</div>';
+}
+function makeListHtml() {
+  const list = S.data.makes || [];
+  let h = (S.data.user.isMaker ? '<div class="sect" style="margin:14px 16px 6px">總務的製造單</div>' : '') +
+    '<div class="list"><button class="linkbtn" id="mkNew">＋ 新增製造通知（備貨，一次可以多項）' + draftText('make') + '</button>';
+  if (!list.length) h += '<div class="empty">還沒有製造單</div>';
+  return h + list.map(m => makeCardHtml(m, 'dl')).join('') + '</div>';
+}
+function giveCardHtml(g) {
+  const st = g.status, give = g.src === '主動給貨';
+  let h = '<div class="order"><div class="top"><b>' + esc(g.id) + '<span class="srcl">' + esc(g.src) + '</span></b><span class="badge s-' + esc(st) + '">' +
+    esc(st === '待確認' ? '等點收' : st) + '</span></div>';
+  if (!g.mine) h += '<div class="who">' + esc(g.creator) + ' 送的</div>';
+  if (st === '已退回') h += '<div class="note-bad" style="margin:6px 0 0">退回原因：' + esc(g.reason) + '（' + esc(g.by) + '）' + (give ? '' : '；製造單回到製造中，改好再按已完成') + '</div>';
+  h += '<ul>' + g.lines.map(l => '<li>' + esc(l.name) + (l.spec ? ' ' + esc(l.spec) : '') + ' × ' + l.qty + esc(l.unit) + '</li>').join('') + '</ul>';
+  if (g.note) h += '<div class="who" style="margin:-2px 0 8px">備註：' + esc(g.note) + '</div>';
+  h += '<div class="foot"><span>' + esc(g.time) + '　<b>共 ' + g.total + ' 件</b>' +
+    (st === '已入庫' ? '<br><small class="hint3">' + esc(g.by) + ' ' + esc(g.byTime) + ' 點收</small>' : '') + '</span><span class="btns">' +
+    (give && g.mine && st === '待確認' ? '<button class="ghost" data-gvwd="' + esc(g.id) + '">撤回</button>' : '') +
+    (give && g.mine && (st === '已退回' || st === '已撤回') ? '<button class="mini" data-gvre="' + esc(g.id) + '">改好再送</button>' : '') +
+    '</span></div></div>';
+  return h;
+}
+function makerHtml() {
+  const ms = S.data.myMakes || [], gs = S.data.gives || [];
+  let h = '<div class="list"><button class="linkbtn" id="mkGive">＋ 主動給貨（順道多做的，一次可以多項）' + draftText('give') + '</button>';
+  h += '<div class="sect">製造通知・還沒完成</div>';
+  h += ms.length ? ms.map(m => makeCardHtml(m, 'mk')).join('') : '<div class="empty" style="padding:20px 24px">目前沒有製造通知</div>';
+  if (gs.length) h += '<div class="sect">最近給貨</div>' + gs.map(giveCardHtml).join('');
+  return h + '</div>';
+}
+async function makeDoneQuick(id) {
+  const m = (S.data.myMakes || []).find(x => x.id === id);
+  if (!m) return;
+  const n = m.lines.reduce((t, l) => t + l.qty, 0);
+  if (!(await ask('製造單 ' + id + ' 做好了嗎？會照申請數量（' + n + ' 件）送' + reviewerText() + '點收。要多給請按「多給」。'))) return;
+  let r;
+  try { r = await api('makeDone', { id: id }); } catch (e) { r = { ok: false, error: '連線失敗，請再試一次' }; }
+  if (!r.ok) { toast(r.error); return load(); }
+  buzz('medium');
+  toast('已送點收（' + r.total + ' 件），點收後才加進庫存');
+  load();
+}
+async function withdrawMake(id) {
+  if (!(await ask('確定要撤回製造單 ' + id + ' 嗎？生產管理人會收到通知，不用做了。'))) return;
+  let r;
+  try { r = await api('makeWithdraw', { id: id }); } catch (e) { r = { ok: false, error: '連線失敗，請再試一次' }; }
+  toast(r.ok ? '已撤回 ' + id : r.error);
+  load();
+}
+async function withdrawGive(id) {
+  if (!(await ask('確定要撤回給貨單 ' + id + ' 嗎？撤回後點收的人就不用處理了。'))) return;
+  let r;
+  try { r = await api('giveWithdraw', { id: id }); } catch (e) { r = { ok: false, error: '連線失敗，請再試一次' }; }
+  toast(r.ok ? '已撤回 ' + id : r.error);
+  load();
 }
 
 async function submit() {
@@ -738,8 +951,14 @@ async function submit() {
   if (!r.ok) { S.sheet = ''; toast(r.error); return r.refresh || r.overLimit ? load() : render(); }   // 超過限購：重新讀今年已買
   S.cart = {}; S.note = ''; S.sheet = ''; S.proxyName = ''; S.reqOn = false; S.reqPrices = {}; S.reqReason = ''; S.extraReason = '';
   buzz('medium');
+  if (r.next === 'collect' && r.make) {   // 代客下單、要製造：做好入庫後才能收款交貨
+    toast('訂單 ' + r.orderId + ' 已成立，已通知生產；做好入庫後再收款交貨');
+    S.tab = 'todo'; ST.seg = 'orders';
+    return load();
+  }
   if (r.next === 'collect') { toast('訂單 ' + r.orderId + ' 已成立，請收款'); return openPay(r.orderId); }
-  toast(r.next === 'price' ? '訂單 ' + r.orderId + ' 已送出，等' + (r.extra ? '加購' : '價格') + '確認' : '訂單 ' + r.orderId + ' 已成立，請到 bot 聊天室付款');
+  toast(r.next === 'price' ? '訂單 ' + r.orderId + ' 已送出，等' + (r.extra ? '加購' : '價格') + '確認'
+    : '訂單 ' + r.orderId + ' 已成立' + (r.make ? '，已通知生產' : '') + '，請到 bot 聊天室付款');
   S.tab = 'orders';
   load();
 }
@@ -1062,7 +1281,26 @@ function sinInputs() { return [...document.querySelectorAll('[data-ci]')]; }
 function sinValid(v) { const n = Number(v); return String(v).trim() !== '' && n >= 0 && Math.floor(n) === n; }
 function sinQtys() { const ins = sinInputs(); return SIN.info.stockin.lines.map((l, i) => (ins[i] ? ins[i].value : String(l.qty))); }
 function sinTotal() { return sinQtys().reduce((s, v) => s + (sinValid(v) ? Number(v) : 0), 0); }
+function renderStockinFixed() {   // 生產管理人送的（製造完成、主動給貨）：數量照生產管理人填的
+  const s = SIN.info.stockin;
+  const orig = s.lines.reduce((t, l) => t + l.qty, 0);
+  let h = '<div class="signwrap"><div class="slip"><h2>入庫確認（🏭 ' + (/^製造/.test(s.src) ? '製造' : '主動給貨') + '）</h2>';
+  h += '<div class="sub">' + esc(s.id) + '　' + esc(s.by) + '（生產管理人）　' + esc(s.time) + '</div>';
+  h += '<div class="okline" style="margin-top:4px">來源：' + esc(s.src) + (s.note ? '<br>備註：' + esc(s.note) : '') + '</div>';
+  h += s.lines.map(l => '<div class="pline"><div class="srow-top"><div class="lthumb">📦' + imgHtml(l.img, true) + '</div><div class="info-col">' +
+    '<div class="pname">' + esc(l.name) + (l.spec ? ' ' + esc(l.spec) : '') + '</div><div class="pmeta">' + esc(l.sku) + '・目前庫存 ' + l.stock + esc(l.unit) + '・入庫後 ' + (l.stock + l.qty) + '</div>' +
+    (l.req !== null && l.req !== undefined && l.qty > l.req ? '<div class="cnote" style="margin-top:2px">申請 ' + l.req + '，多給 ' + (l.qty - l.req) + '</div>' : '') +
+    '</div><span class="fixq">' + l.qty + esc(l.unit) + '</span></div></div>').join('');
+  h += '<div class="total"><span>合計 ' + s.lines.length + ' 項</span><span class="amt">' + orig + ' 件</span></div>';
+  h += '<div class="info">數量照生產管理人填的，不能改；不對的話請退回。確認後才會加進「產品庫存」並留下入庫紀錄，也會通知總務。</div>';
+  h += '<div class="err" id="cErr"></div><div class="actions"><button class="cta" id="cConfirm">確認入庫（' + orig + ' 件）</button></div>';
+  h += '<details><summary>退回這張入庫單</summary><select id="cReason">' + SIN.info.reasons.map(x => '<option>' + esc(x) + '</option>').join('') +
+    '</select><div class="actions"><button class="danger" id="cReject">退回</button></div></details>';
+  h += '</div></div>';
+  $app.innerHTML = h;
+}
 function renderStockin() {
+  if (SIN.info.stockin.fixed) return renderStockinFixed();
   const s = SIN.info.stockin;
   const orig = s.lines.reduce((t, l) => t + l.qty, 0);
   let h = '<div class="signwrap"><div class="slip"><h2>入庫確認</h2>';
@@ -1110,7 +1348,7 @@ async function confirmStockin() {
   SIN.busy = false;
   if (!r.ok) { btn.disabled = false; btn.textContent = '確認入庫（' + sinTotal() + ' 件）'; $('cErr').textContent = r.error; return; }
   buzz('medium');
-  center('已確認入庫', '入庫單 ' + esc(s.id) + '　共 ' + r.total + ' 件<br>庫存已更新，已通知總務，也貼到審核群組了。', ['cClose', '關閉']);
+  center('已確認入庫', '入庫單 ' + esc(s.id) + '　共 ' + r.total + ' 件<br>庫存已更新，已通知' + (s.fixed ? '生產管理人和總務' : '總務') + '，也貼到審核群組了。', ['cClose', '關閉']);
 }
 async function rejectStockin() {
   if (SIN.busy) return;
@@ -1121,7 +1359,82 @@ async function rejectStockin() {
   try { r = await api('stockReject', { id: s.id, reason: reason }); } catch (e) { r = { ok: false, error: '連線失敗，請再試一次' }; }
   SIN.busy = false;
   if (!r.ok) return void ($('cErr').textContent = r.error);
-  center('已退回', '入庫單 ' + esc(s.id) + '：' + esc(reason) + '<br>已通知總務。', ['cClose', '關閉']);
+  center('已退回', '入庫單 ' + esc(s.id) + '：' + esc(reason) + '<br>已通知' + (s.fixed ? '生產管理人' : '總務') + '。', ['cClose', '關閉']);
+}
+
+// ===================== 多給頁（生產管理人）=====================
+// bot 製造通知的「➕ 多給」或製造分頁打開（網址 ?make=製造單號）：數量先帶申請數量，只能改大；送出就算完成，送去點收
+
+const MK = { info: null, busy: false, inApp: false };
+
+async function openMake(id, inApp) {
+  MK.inApp = !!inApp;
+  $app.innerHTML = '<div class="center">載入中…</div>';
+  let r;
+  try { r = await api('makeInfo', { id: id }); } catch (e) { r = { ok: false, error: '連線失敗，請稍後再試' }; }
+  if (!r.ok) return center('無法開啟製造單', esc(r.error), ['mClose', MK.inApp ? '回到製造' : '關閉']);
+  MK.info = r; MK.busy = false;
+  renderMake(); window.scrollTo(0, 0);
+}
+function mkInputs() { return [...document.querySelectorAll('[data-mq]')]; }
+function mkVals() { const ins = mkInputs(); return MK.info.make.lines.map((l, i) => (ins[i] ? ins[i].value : String(l.qty))); }
+function mkValid(v, l) { const n = Number(v); return String(v).trim() !== '' && Math.floor(n) === n && n >= l.qty && n <= 99999; }
+function mkTotal() { const ls = MK.info.make.lines; return mkVals().reduce((t, v, i) => t + (mkValid(v, ls[i]) ? Number(v) : 0), 0); }
+function mkReq() { return MK.info.make.lines.reduce((t, l) => t + l.qty, 0); }
+function renderMake() {
+  const m = MK.info.make, req = mkReq();
+  const rv = (MK.info.reviewers || []).join('或') || '點收的人';
+  let h = '<div class="signwrap"><div class="slip">' + (MK.inApp ? '<button class="backlink" id="mClose">‹ 製造</button>' : '') + '<h2>多給（改數量）</h2>';
+  h += '<div class="sub">' + esc(m.id) + '</div>';
+  h += '<div class="okline" style="margin-top:4px">來源：' + (m.from === '訂單' ? '訂單 ' + esc(m.orderId) + '（' + esc(m.buyer) + '）' : '備貨（' + esc(m.by) + ' 開的）') +
+    '　' + esc(m.time) + (m.note ? '<br>備註：' + esc(m.note) : '') + '</div>';
+  h += '<div class="info">數量先帶申請的數量，要多給就改大，不能少於申請數量。多的會一起進庫存。</div>';
+  h += m.lines.map((l, i) => '<div class="pline"><div class="srow-top"><div class="lthumb">📦' + imgHtml(l.img, true) + '</div><div class="info-col">' +
+    '<div class="pname">' + esc(l.name) + (l.spec ? ' ' + esc(l.spec) : '') + '</div><div class="pmeta">' + esc(l.sku) + '・申請 ' + l.qty + esc(l.unit) + '・目前庫存 ' + l.stock + '</div></div></div>' +
+    '<div class="pin"><label for="mq' + i + '">實際給</label><input id="mq' + i + '" type="number" inputmode="numeric" min="' + l.qty + '" step="1" data-mq="' + i + '" value="' + l.qty + '">' +
+    '<span>' + esc(l.unit) + '</span><span class="psub" id="ma' + i + '">入庫後 ' + (l.stock + l.qty) + '</span></div><div class="cnote" id="mn' + i + '" hidden></div></div>').join('');
+  h += '<div class="total"><span>共 ' + m.lines.length + ' 項</span><span class="amt" id="mTotal">' + req + ' 件</span></div>';
+  h += '<div class="reqsum" id="mSum" style="color:var(--hint);font-weight:400">申請 ' + req + ' 件</div>';
+  h += '<div class="info">送出後這張製造單就算完成，送' + esc(rv) + '點收，點收後才加進「產品庫存」。</div>';
+  h += '<div class="err" id="mErr"></div><div class="actions"><button class="cta" id="mGo">已完成，送出點收（' + req + ' 件）</button></div>';
+  h += '</div></div>';
+  $app.innerHTML = h;
+}
+function updateMakePage(i) {
+  const l = MK.info.make.lines[i], inp = mkInputs()[i], v = inp.value, n = Number(v), ok = mkValid(v, l);
+  $('ma' + i).textContent = ok ? '入庫後 ' + (l.stock + n) : '';
+  inp.classList.toggle('chg', !ok || n !== l.qty);
+  const note = $('mn' + i);
+  note.hidden = ok && n === l.qty;
+  note.textContent = ok ? '多給 ' + (n - l.qty) + l.unit + '，會一起送點收、進庫存'
+    : String(v).trim() === '' || Math.floor(n) !== n ? '請填整數' : n < l.qty ? '不能少於申請數量 ' + l.qty : '數量太大';
+  const t = mkTotal(), req = mkReq();
+  $('mTotal').textContent = t + ' 件';
+  $('mSum').textContent = '申請 ' + req + ' 件' + (t > req ? '，多給 ' + (t - req) + ' 件' : '');
+  $('mGo').textContent = '已完成，送出點收（' + t + ' 件）';
+  $('mErr').textContent = '';
+}
+async function submitMake() {
+  if (MK.busy) return;
+  const m = MK.info.make, vals = mkVals(), qtys = {};
+  for (let i = 0; i < m.lines.length; i++) {
+    if (!mkValid(vals[i], m.lines[i])) return void ($('mErr').textContent = m.lines[i].name + '：數量要是整數，不能少於申請數量 ' + m.lines[i].qty);
+    qtys[m.lines[i].sku] = Number(vals[i]);
+  }
+  const btn = $('mGo');
+  MK.busy = true; btn.disabled = true; btn.textContent = '送出中…';
+  let r;
+  try { r = await api('makeDone', { id: m.id, qtys: qtys }); } catch (e) { r = { ok: false, error: '連線失敗，請再試一次' }; }
+  MK.busy = false;
+  if (!r.ok) { btn.disabled = false; btn.textContent = '已完成，送出點收（' + mkTotal() + ' 件）'; $('mErr').textContent = r.error; return; }
+  buzz('medium');
+  center('已送出點收', '製造單 ' + esc(m.id) + '　共 ' + r.total + ' 件<br>已通知 ' + esc((r.reviewers || []).join('、')) + ' 點收，點收後才加進庫存。' +
+    (r.warning ? '<br><span class="warn">' + esc(r.warning) + '</span>' : ''), ['mClose', MK.inApp ? '回到製造' : '關閉']);
+}
+function closeMake() {
+  if (!MK.inApp) { if (tg && tg.close && !DEMO) return tg.close(); }
+  if (S.data && S.data.user && S.data.user.canProxy) { S.tab = 'todo'; ST.seg = 'make'; } else S.tab = 'make';
+  load();
 }
 
 // ===================== 事件 =====================
@@ -1135,8 +1448,10 @@ $app.addEventListener('click', async e => {
   if (ds.cam) return openCamera(ds.cam);
   // ----- 入庫 -----
   if (ds.stseg) { ST.seg = ds.stseg; return render(); }
-  if (t.id === 'stNew') return openStockForm();
-  if (t.id === 'stBack') { ST.open = false; S.tab = 'todo'; ST.seg = 'stock'; render(); return window.scrollTo(0, 0); }
+  if (t.id === 'stNew') return openStockForm('stock');
+  if (t.id === 'mkNew') return openStockForm('make');
+  if (t.id === 'mkGive') return openStockForm('give');
+  if (t.id === 'stBack') { ST.open = false; formHome(); render(); return window.scrollTo(0, 0); }
   if (t.id === 'stAdd') { ST.adding = true; ST.q = ''; render(); if ($('stQ')) $('stQ').focus(); return; }
   if (t.id === 'stQx') { ST.adding = false; ST.q = ''; return render(); }
   if (ds.stsel) return selectStock(ds.stsel);
@@ -1145,9 +1460,17 @@ $app.addEventListener('click', async e => {
   if (ds.stcat) { ST.cat = ds.stcat; return render(); }
   if (t.id === 'stPickBack' || t.id === 'stPickDone') return closePick();
   if (t.id === 'stSubmit') return submitStock();
-  if (t.id === 'stDone') { ST.seg = 'stock'; S.tab = 'todo'; return load(); }
+  if (t.id === 'stDone') { formHome(); return load(); }
   if (ds.stwd) return withdrawStock(ds.stwd);
-  if (ds.stre) return redoStock(ds.stre);
+  if (ds.stre) return redoStock(ds.stre, 'stock');
+  // ----- 製造 -----
+  if (ds.mkwd) return withdrawMake(ds.mkwd);
+  if (ds.mkdone) return makeDoneQuick(ds.mkdone);
+  if (ds.mkmore) return openMake(ds.mkmore, true);
+  if (ds.gvwd) return withdrawGive(ds.gvwd);
+  if (ds.gvre) return redoStock(ds.gvre, 'give');
+  if (t.id === 'mGo') return submitMake();
+  if (t.id === 'mClose') return closeMake();
   if (t.id === 'cConfirm') return confirmStockin();
   if (t.id === 'cReject') return rejectStockin();
   if (t.id === 'cClose') { if (tg && tg.close && !DEMO) return tg.close(); return load(); }
@@ -1213,6 +1536,7 @@ $app.addEventListener('input', e => {
     updatePickMeta();
   }
   if (t.dataset.ci !== undefined) updateStockinPage(Number(t.dataset.ci));
+  if (t.dataset.mq !== undefined) updateMakePage(Number(t.dataset.mq));
 });
 // 入庫單：在搜尋框按 Enter 選第一個產品；在數量格按 Enter 跳到下一項的搜尋框（電腦版用鍵盤比較快）
 $app.addEventListener('keydown', e => {
@@ -1220,7 +1544,7 @@ $app.addEventListener('keydown', e => {
   const t = e.target;
   if (t.id === 'stQ') {
     e.preventDefault();
-    const p = stockMatches(ST.q).find(x => !ST.rows.some(r => r.sku === x.sku));
+    const p = stockMatches(ST.q).find(x => pickable(x) && !ST.rows.some(r => r.sku === x.sku));
     if (p) selectStock(p.sku);
   } else if (t.dataset && t.dataset.sq !== undefined) {
     e.preventDefault();
@@ -1317,9 +1641,11 @@ $('camAlbum').addEventListener('click', () => setTimeout(closeCamera, 300));
 
 // ===================== 預覽用假資料：網址加 ?demo 就能在一般瀏覽器看畫面 =====================
 // ?demo（員工）、?demo&as=dl（大葉總務，待處理 › 入庫）、?demo&pay=EP261117-004（收款頁）、?demo&price=EP261117-005（價格確認頁）
-// ?demo&stockin=IN261124-001（入庫確認頁）
+// ?demo&stockin=IN261124-001（入庫確認頁）、?demo&stockin=IN261205-004（點收主動給貨）
+// ?demo&as=mk（生產管理人，製造分頁）、?demo&make=MF261205-003（多給頁）
 const DEMO_QR = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges"><rect width="21" height="21" fill="#fff"/><path fill-rule="evenodd" d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3zM0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2z"/><path d="M9 0h1v1H9zM11 0h1v1h-1zM12 1h1v1h-1zM8 2h1v1H8zM10 2h1v1h-1zM9 3h1v1H9zM12 3h1v1h-1zM8 4h1v1H8zM11 4h1v1h-1zM10 5h1v1h-1zM9 6h1v1H9zM12 6h1v1h-1zM0 9h1v1H0zM2 8h1v1H2zM4 9h1v1H4zM6 10h1v1H6zM1 11h1v1H1zM3 12h1v1H3zM5 11h1v1H5zM8 8h1v1H8zM10 9h1v1h-1zM12 8h1v1h-1zM9 10h1v1H9zM11 11h1v1h-1zM13 9h1v1h-1zM15 8h1v1h-1zM17 9h1v1h-1zM19 8h1v1h-1zM20 10h1v1h-1zM16 11h1v1h-1zM18 12h1v1h-1zM14 12h1v1h-1zM8 13h1v1H8zM10 14h1v1h-1zM12 15h1v1h-1zM9 16h1v1H9zM11 17h1v1h-1zM13 18h1v1h-1zM8 19h1v1H8zM10 20h1v1h-1zM12 19h1v1h-1zM15 14h1v1h-1zM17 15h1v1h-1zM19 14h1v1h-1zM16 16h1v1h-1zM18 17h1v1h-1zM20 16h1v1h-1zM14 18h1v1h-1zM16 19h1v1h-1zM18 20h1v1h-1zM20 19h1v1h-1zM15 20h1v1h-1z"/></svg>');
 const AS_DL = QS.get('as') === 'dl';
+const AS_MK = QS.get('as') === 'mk';
 const demoPic = (emoji, bg) => 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="' + bg + '"/><text x="60" y="80" font-size="60" text-anchor="middle">' + emoji + '</text></svg>');
 const DEMO_LIMIT = { 'G-101': [2, 1], 'G-102': [1, 1] };   // 示範：每年限購、今年已買
 const demoDb = {
@@ -1328,21 +1654,29 @@ const demoDb = {
     { sku: 'G-102', cat: '剪定工具', name: '高枝剪', spec: '伸縮 2–3 m', unit: '支', img: demoPic('🌳', '#e6eef8'), avail: 3, isNew: false, prices: { '員工價': 950, '廠商價': 1100, '一般價': 1380 } },
     { sku: 'G-201', cat: '手工具', name: '園藝鏟三件組', spec: '不鏽鋼', unit: '組', img: demoPic('🪴', '#f5eee2'), avail: 20, isNew: false, prices: { '員工價': 360, '廠商價': 420, '一般價': 520 } },
     { sku: 'G-202', cat: '手工具', name: '除草鐮刀', spec: '', unit: '支', img: '', avail: 0, isNew: false, prices: { '員工價': 150, '廠商價': 180, '一般價': 220 } },
-    { sku: 'G-301', cat: '澆灌', name: '伸縮水管 15 m', spec: '附七段噴頭', unit: '條', img: '', avail: 6, isNew: false, prices: { '員工價': 490, '廠商價': 560, '一般價': 690 } }
+    { sku: 'G-301', cat: '澆灌', name: '伸縮水管 15 m', spec: '附七段噴頭', unit: '條', img: '', avail: 6, isNew: false, prices: { '員工價': 490, '廠商價': 560, '一般價': 690 } },
+    { sku: 'G-150', cat: '剪定工具', name: '剪定鋏 SK5 手工', spec: '手工研磨', unit: '支', img: demoPic('✂️', '#f5eee2'), avail: 1, isNew: false, make: true, days: 7,
+      prices: { '員工價': 650, '廠商價': 760, '一般價': 900 } },
+    { sku: 'G-320', cat: '剪定工具', name: '高枝鋸 3 m', spec: '伸縮鋁桿', unit: '支', img: demoPic('🪚', '#e6eef8'), avail: 0, isNew: false, make: true, days: 10,
+      prices: { '員工價': 480, '廠商價': 560, '一般價': 690 } }
   ],
   orders: [
+    { id: 'EP261205-004', time: '12/05 15:20', buyer: '示範員工', identity: '在職', total: 1950, pay: '', status: '待付款', reason: '', act: '', canCancel: true,
+      hint: '可以先在 bot 聊天室付款；也可以等做好，到總務那裡付款、拿貨', make: '等製造：剪定鋏 SK5 手工 ×3支，大約 7 天', wait: true, lines: [{ name: '剪定鋏 SK5 手工', qty: 3, unit: '支' }] },
     { id: 'EP261117-002', time: '11/17 15:20', buyer: '示範員工', identity: '在職', total: 640, pay: '轉帳', status: '待查帳', reason: '', hint: '已收到付款截圖，等待查帳', act: '', canCancel: false, lines: [{ name: '修枝剪 8 吋', qty: 1, unit: '支' }, { name: '園藝鏟三件組', qty: 1, unit: '組' }] },
     { id: 'EP261116-001', time: '11/16 09:05', buyer: '示範員工', identity: '在職', total: 150, pay: '', status: '已駁回', reason: '價格不同意', hint: '', act: '', canCancel: false, lines: [{ name: '除草鐮刀', qty: 1, unit: '支' }] }
   ],
   todo: [
+    { id: 'EP261205-003', time: '12/05 11:00', buyer: '林先生', identity: '一般客人', total: 2760, pay: '', status: '待付款', reason: '', act: 'collect', canCancel: true,
+      hint: '做好入庫後才能現場收款、交貨', make: '等製造：高枝鋸 3 m ×4支，大約 10 天', wait: true, lines: [{ name: '高枝鋸 3 m', qty: 4, unit: '支' }] },
     { id: 'EP261117-004', time: '11/17 14:02', buyer: '王先生', identity: '一般客人', total: 1530, pay: '', status: '待付款', reason: '', hint: '可以現場收款', act: 'collect', canCancel: true, lines: [{ name: '修枝剪 8 吋', qty: 2, unit: '支' }, { name: '伸縮水管 15 m', qty: 1, unit: '條' }] },
     { id: 'EP261117-003', time: '11/17 11:40', buyer: '員工丁', identity: '在職', total: 950, pay: '轉帳', status: '待交貨', reason: '', hint: '已確認收款，等總務交貨', act: 'deliver', canCancel: false, lines: [{ name: '高枝剪', qty: 1, unit: '支' }] }
   ],
   cash: 'none', polls: 0
 };
 // 入庫示範資料：產品清單（含未上架）和入庫單
-const DEMO_STOCK = { 'G-101': 12, 'G-102': 3, 'G-201': 20, 'G-202': 0, 'G-301': 6 };
-demoDb.stockCatalog = demoDb.catalog.map(c => ({ sku: c.sku, cat: c.cat, name: c.name, spec: c.spec, unit: c.unit, img: c.img, stock: DEMO_STOCK[c.sku] || 0, off: false }))
+const DEMO_STOCK = { 'G-101': 12, 'G-102': 3, 'G-201': 20, 'G-202': 0, 'G-301': 6, 'G-150': 1, 'G-320': 0 };
+demoDb.stockCatalog = demoDb.catalog.map(c => ({ sku: c.sku, cat: c.cat, name: c.name, spec: c.spec, unit: c.unit, img: c.img, stock: DEMO_STOCK[c.sku] || 0, off: false, make: !!c.make }))
   .concat([{ sku: 'G-401', cat: '配件', name: '修枝剪刀套', spec: '皮革', unit: '個', img: '', stock: 0, off: true }]);
 demoDb.stockins = [
   { id: 'IN261124-001', time: '11/24 18:40', status: '待確認', total: 46, note: '11/24 工廠送來，送貨單 No.0458', reason: '', by: '', byTime: '',
@@ -1353,15 +1687,68 @@ demoDb.stockins = [
   { id: 'IN261120-001', time: '11/20 16:30', status: '已退回', total: 10, note: '', reason: '數量不符', by: '陳秀敏', byTime: '11/20 16:52',
     lines: [{ sku: 'G-202', name: '除草鐮刀', spec: '', unit: '支', qty: 10, conf: null }] }
 ];
+// 製造示範資料：製造單（總務看全部、生產管理人看還沒完成的）、生產管理人送的入庫單
+const demoLine = (sku, qty, done) => { const c = demoDb.catalog.find(x => x.sku === sku); return { sku: sku, name: c.name, spec: c.spec, unit: c.unit, qty: qty, done: done === undefined ? null : done }; };
+demoDb.makes = [
+  { id: 'MF261205-003', time: '12/05 15:20', from: '訂單', orderId: 'EP261205-004', buyer: '示範員工', by: '系統', note: '', status: '製造中', days: 7, lines: [demoLine('G-150', 2)] },
+  { id: 'MF261205-002', time: '12/05 14:00', from: '備貨', orderId: '', buyer: '', by: '大葉總務', note: '年底展售會', status: '製造中', days: 10, lines: [demoLine('G-320', 10)] },
+  { id: 'MF261205-001', time: '12/05 11:00', from: '訂單', orderId: 'EP261205-003', buyer: '林先生', by: '系統', note: '', status: '待點收', days: 10,
+    reporter: '林建宏', reportTime: '12/05 16:00', stockinId: 'IN261205-002', lines: [demoLine('G-320', 4, 4)] },
+  { id: 'MF261203-001', time: '12/03 09:15', from: '訂單', orderId: 'EP261203-002', buyer: '王小明', by: '系統', note: '', status: '已完成', days: 10,
+    stockinId: 'IN261205-001', checkBy: '陳秀敏', checkTime: '12/05 10:35', lines: [demoLine('G-150', 2, 4), demoLine('G-320', 1, 1)] }
+];
+demoDb.gives = [
+  { id: 'IN261205-004', time: '12/05 17:10', status: '待確認', total: 10, note: '做 MF261205-002 時順道多做', reason: '', by: '', byTime: '', src: '主動給貨', creator: '林建宏', mine: true,
+    lines: [demoLine('G-101', 6), demoLine('G-320', 4)] },
+  { id: 'IN261205-001', time: '12/05 09:50', status: '已入庫', total: 5, note: '', reason: '', by: '陳秀敏', byTime: '12/05 10:35', src: '製造 MF261203-001', creator: '林建宏', mine: true,
+    lines: [demoLine('G-150', 4), demoLine('G-320', 1)] }
+];
 function demoApi(action, p) {
   const tier = AS_DL ? '一般價' : '員工價';
   const R = x => Promise.resolve(x);
   if (action === 'init') return R({ ok: true, registered: true,
-    user: AS_DL ? { name: '大葉總務', identity: '總務帳號', dept: '', canProxy: true, proxyOnly: true, canCreate: true, canPhoto: true } : { name: '示範員工', identity: '在職', dept: '辦公室', canProxy: false, canPhoto: false },
+    user: AS_DL ? { name: '大葉總務', identity: '總務帳號', dept: '', canProxy: true, proxyOnly: true, canCreate: true, canPhoto: true }
+      : AS_MK ? { name: '林建宏', identity: '在職', dept: '生產部', canProxy: false, canPhoto: false, isMaker: true }
+      : { name: '示範員工', identity: '在職', dept: '辦公室', canProxy: false, canPhoto: false },
+    makes: AS_DL ? demoDb.makes : undefined, myMakes: AS_MK ? demoDb.makes.filter(m => m.status === '製造中' || m.status === '待點收') : undefined,
+    gives: AS_MK ? demoDb.gives : undefined,
     vendors: ['廠商辛'], catalog: demoDb.catalog.map(c => Object.assign({}, c, { price: c.prices['員工價'] }, AS_DL ? {} : { prices: undefined },
       AS_DL || !DEMO_LIMIT[c.sku] ? {} : { limit: DEMO_LIMIT[c.sku][0], bought: DEMO_LIMIT[c.sku][1] })),
     orders: demoDb.orders, todo: AS_DL ? demoDb.todo : [],
-    stockCatalog: AS_DL ? demoDb.stockCatalog : undefined, stockins: AS_DL ? demoDb.stockins : undefined, stockReviewers: AS_DL ? ['葉蔓', '陳秀敏'] : undefined });
+    stockCatalog: AS_DL || AS_MK ? demoDb.stockCatalog : undefined, stockins: AS_DL ? demoDb.stockins : undefined, stockReviewers: AS_DL || AS_MK ? ['葉蔓', '陳秀敏'] : undefined });
+  if (action === 'makeSubmit' || action === 'giveSubmit') {
+    const lines = p.items.map(i => demoLine(i.sku, i.qty));
+    const total = lines.reduce((t, l) => t + l.qty, 0);
+    if (action === 'makeSubmit') {
+      const id = 'MF261205-00' + (demoDb.makes.length + 1);
+      demoDb.makes.unshift({ id: id, time: '12/05 18:00', from: '備貨', orderId: '', buyer: '', by: '大葉總務', note: p.note || '', status: '製造中', days: 0, lines: lines });
+      return R({ ok: true, id: id, count: lines.length, total: total, makers: ['林建宏', '張生產'], warning: '' });
+    }
+    const id = 'IN261205-00' + (demoDb.gives.length + 5);
+    demoDb.gives.unshift({ id: id, time: '12/05 18:00', status: '待確認', total: total, note: p.note || '', reason: '', by: '', byTime: '', src: '主動給貨', creator: '林建宏', mine: true, lines: lines });
+    return R({ ok: true, id: id, count: lines.length, total: total, reviewers: ['葉蔓', '陳秀敏'], warning: '' });
+  }
+  if (action === 'makeWithdraw') { const m = demoDb.makes.find(x => x.id === p.id); if (m) { m.status = '已撤回'; m.withdrawBy = '大葉總務'; m.withdrawTime = '12/05 18:05'; } return R({ ok: true }); }
+  if (action === 'giveWithdraw') { const g = demoDb.gives.find(x => x.id === p.id); if (g) g.status = '已撤回'; return R({ ok: true }); }
+  if (action === 'makeInfo') {
+    const m = demoDb.makes.find(x => x.id === p.id);
+    if (!m || m.status !== '製造中') return R({ ok: false, error: '這張製造單已經不是製造中' });
+    return R({ ok: true, reviewers: ['葉蔓', '陳秀敏'], make: { id: m.id, from: m.from, orderId: m.orderId, buyer: m.buyer, by: m.by, note: m.note, time: m.time,
+      lines: m.lines.map(l => { const c = demoDb.stockCatalog.find(x => x.sku === l.sku); return Object.assign({}, l, { stock: c.stock, img: c.img }); }) } });
+  }
+  if (action === 'makeDone') {
+    const m = demoDb.makes.find(x => x.id === p.id);
+    if (!m) return R({ ok: false, error: '找不到製造單' });
+    m.lines.forEach(l => { l.done = p.qtys ? p.qtys[l.sku] : l.qty; });
+    m.status = '待點收'; m.reporter = '林建宏'; m.reportTime = '12/05 18:10'; m.stockinId = 'IN261205-009';
+    window.__makeDone = p;
+    return R({ ok: true, id: 'IN261205-009', total: m.lines.reduce((t, l) => t + l.done, 0), reviewers: ['葉蔓', '陳秀敏'], warning: '' });
+  }
+  if (action === 'stockInfo' && demoDb.gives.some(x => x.id === p.id)) {
+    const g = demoDb.gives.find(x => x.id === p.id);
+    return R({ ok: true, reasons: ['數量不符', '品號錯了', '還沒收到貨', '其他'], stockin: { id: g.id, by: g.creator, time: g.time, note: g.note, fixed: true, src: g.src,
+      lines: g.lines.map(l => { const c = demoDb.stockCatalog.find(x => x.sku === l.sku) || {}; return { sku: l.sku, name: l.name, spec: l.spec, unit: l.unit, qty: l.qty, stock: c.stock || 0, img: c.img || '', req: null }; }) } });
+  }
   if (action === 'stockSubmit') {
     const id = 'IN261124-00' + (demoDb.stockins.filter(s => /^IN261124/.test(s.id)).length + 1);
     const lines = p.items.map(i => { const c = demoDb.stockCatalog.find(x => x.sku === i.sku); return { sku: c.sku, name: c.name, spec: c.spec, unit: c.unit, qty: i.qty, conf: null }; });
@@ -1380,12 +1767,13 @@ function demoApi(action, p) {
   if (action === 'stockReject') { window.__stockReject = p; return R({ ok: true }); }
   if (action === 'submit') {
     const id = 'EP261117-0' + (10 + demoDb.orders.length);
-    const lines = p.items.map(i => { const c = demoDb.catalog.find(x => x.sku === i.sku); return { name: c.name, qty: i.qty, unit: c.unit, sub: c.prices[p.proxy ? (p.proxy.type === '合作廠商' ? '廠商價' : '一般價') : '員工價'] * i.qty, isNew: c.isNew }; });
+    const lines = p.items.map(i => { const c = demoDb.catalog.find(x => x.sku === i.sku); return { name: c.name, qty: i.qty, unit: c.unit, sub: c.prices[p.proxy ? (p.proxy.type === '合作廠商' ? '廠商價' : '一般價') : '員工價'] * i.qty, isNew: c.isNew,
+      make: c.make && i.qty > c.avail }; });
     const total = lines.reduce((s, l) => s + l.sub, 0);
     const price = !!p.priceReq || lines.some(l => l.isNew) || !!p.extra;
     window.__extra = p.extra;
     demoDb.orders.unshift({ id: id, time: '11/17 18:50', buyer: p.proxy ? p.proxy.name : '示範員工', identity: p.proxy ? p.proxy.type : '在職', total: total, pay: '', status: price ? '待確認價格' : '待付款', reason: '', hint: price ? '等待' + (p.extra ? '加購' : '價格') + '確認，確認後就可以付款' : '請到 bot 聊天室付款，或到總務那裡現場付款', act: '', canCancel: true, lines: lines });
-    return R({ ok: true, orderId: id, total: total, next: price ? 'price' : (p.proxy ? 'collect' : 'pay'), extra: !!p.extra });
+    return R({ ok: true, orderId: id, total: total, next: price ? 'price' : (p.proxy ? 'collect' : 'pay'), extra: !!p.extra, make: lines.some(l => l.make) });
   }
   if (action === 'newProduct') {
     const sku = 'NEW-00' + (demoDb.catalog.filter(c => c.isNew).length + 1);
@@ -1437,11 +1825,14 @@ function demoApi(action, p) {
 if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 const SP = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
 const ROUTE = /^pay_/.test(SP) ? ['pay', SP.slice(4)] : /^price_/.test(SP) ? ['price', SP.slice(6)] : /^stockin_/.test(SP) ? ['stockin', SP.slice(8)]
-  : QS.get('pay') ? ['pay', QS.get('pay')] : QS.get('price') ? ['price', QS.get('price')] : QS.get('stockin') ? ['stockin', QS.get('stockin')] : null;
+  : /^make_/.test(SP) ? ['make', SP.slice(5)]
+  : QS.get('pay') ? ['pay', QS.get('pay')] : QS.get('price') ? ['price', QS.get('price')] : QS.get('stockin') ? ['stockin', QS.get('stockin')]
+  : QS.get('make') ? ['make', QS.get('make')] : null;
 if (!DEMO && (!tg || !tg.initData)) center('無法開啟員購', '請從 Telegram 的員購 bot 開啟這個頁面');
 else if (ROUTE && ROUTE[0] === 'pay') openPay(ROUTE[1]);
 else if (ROUTE && ROUTE[0] === 'price') openPrice(ROUTE[1]);
 else if (ROUTE && ROUTE[0] === 'stockin') openStockin(ROUTE[1]);
+else if (ROUTE && ROUTE[0] === 'make') openMake(ROUTE[1]);
 else load();
 </script>
 </body>
