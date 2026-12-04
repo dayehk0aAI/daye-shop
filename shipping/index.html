@@ -251,12 +251,12 @@ function row(c, r) {
   if (askHere) {
     const inp = '<input type="datetime-local" data-in="' + r.id + '"' + (x.val ? ' value="' + esc(x.val) + '"' : '') + ' aria-label="' + esc(r.ask) + '">';
     ex += (x.val && two ? '<div class="mt" style="margin-top:4px">同意就按確認；要改時間就改這裡再按：</div>' : '<div class="mt" style="margin-top:4px">填' + esc(r.ask) + '，再按右邊按鈕存起來</div>') +
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">' + inp + act + '</div>';
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">' + inp + act + (x.val ? '<button class="sm" data-clr="' + r.id + '">🗑 清除時間</button>' : '') + '</div>';
     act = '';
   }
   // 已經有時間的項目：負責的人或主管可以改時間
   if (r.ask && x.val && !askHere && (W.some(isMe) || admin)) {
-    ex += editing[r.id] ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><input type="datetime-local" data-in="' + r.id + '" value="' + esc(x.val) + '" aria-label="' + esc(r.ask) + '"><button class="pri" data-sv="' + r.id + '">儲存</button><button class="sm" data-ed="' + r.id + '">取消</button></div>' + (two ? '<div class="mt">改了以後，另一個人要重新確認</div>' : '')
+    ex += editing[r.id] ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><input type="datetime-local" data-in="' + r.id + '" value="' + esc(x.val) + '" aria-label="' + esc(r.ask) + '"><button class="pri" data-sv="' + r.id + '">儲存</button><button class="sm" data-clr="' + r.id + '">🗑 清除時間</button><button class="sm" data-ed="' + r.id + '">取消</button></div>' + (two ? '<div class="mt">改了以後，另一個人要重新確認</div>' : '')
       : '<div style="margin-top:6px"><button class="sm" data-ed="' + r.id + '">✏️ 改時間</button></div>';
   }
   ex += '<div class="er" data-er="' + r.id + '"></div>';
@@ -339,6 +339,11 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.dataset.ed) { editing[t.dataset.ed] = !editing[t.dataset.ed]; render(); return; }
+  if (t.dataset.clr) {
+    const r = ruleBy(t.dataset.clr), x = rec(c, r); delete editing[r.id];
+    optimistic(c, () => { x.val = ''; x.signs = {}; }, 'setVal', { cid: c.id, rid: r.id, clear: true }, r.ask + ' 已清除');
+    return;
+  }
   if (t.dataset.sv) {
     const r = ruleBy(t.dataset.sv), x = rec(c, r), inp = document.querySelector('[data-in="' + r.id + '"]'), v = inp ? inp.value : '';
     if (!v) { er(r.id, '請先選' + r.ask); return; }
