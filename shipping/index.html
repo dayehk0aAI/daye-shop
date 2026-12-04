@@ -245,7 +245,13 @@ function row(c, r) {
   const meta = []; if (r.note) meta.push(esc(r.note)); const dl = dline(r, c); if (dl !== null && !dn) meta.push('期限 ' + fd(dl) + '（ETD 前 ' + r.dl + ' 天）');
   if (r.ask && x.val) meta.push(esc(r.ask) + ' <b class="nm" style="color:var(--ink)">' + esc(fval(x.val)) + '</b>' + (two && !dn && Object.keys(x.signs)[0] ? '（' + esc(Object.keys(x.signs)[0]) + ' 提議）' : ''));
   let ex = '';
-  if (r.ask && !dn && (mySlot || proxy)) ex += x.val && two ? '<div class="mt" style="margin-top:4px">同意就按確認；要改時間改這裡：<br><input type="datetime-local" data-in="' + r.id + '" value="' + esc(x.val) + '" style="margin-top:4px"></div>' : x.val ? '' : '<div style="margin-top:6px"><input type="datetime-local" data-in="' + r.id + '" aria-label="' + esc(r.ask) + '"></div>';
+  const askHere = r.ask && !dn && (mySlot || proxy);
+  if (askHere) {
+    const inp = '<input type="datetime-local" data-in="' + r.id + '"' + (x.val ? ' value="' + esc(x.val) + '"' : '') + ' aria-label="' + esc(r.ask) + '">';
+    ex += (x.val && two ? '<div class="mt" style="margin-top:4px">同意就按確認；要改時間就改這裡再按：</div>' : '<div class="mt" style="margin-top:4px">填' + esc(r.ask) + '，再按右邊按鈕存起來</div>') +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">' + inp + act + '</div>';
+    act = '';
+  }
   ex += '<div class="er" data-er="' + r.id + '"></div>';
   if (r.photo || (r.auto && x.files && x.files.length)) {
     ex += '<div>' + (x.files || []).map(f => f.uploading ? '<span class="th pdf"><span class="spin"></span></span>' : /\.pdf$/i.test(f.n) ? '<a class="th pdf" href="' + esc(f.url) + '" target="_blank">PDF</a>' : (f.thumb ? '<a href="' + esc(f.url) + '" target="_blank"><img class="th" alt="' + esc(f.n) + '" src="' + esc(f.thumb) + '"></a>' : '<a class="th pdf" href="' + esc(f.url) + '" target="_blank" title="' + esc(f.n + '・' + (f.by || '') + ' ' + (f.at || '')) + '">📷<br>' + esc(f.at || '') + '</a>')).join('') + '</div>';
