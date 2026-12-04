@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>出貨面板</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffd84a">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#101418;--mut:#5d6670;--line:#e2e6ea;--soft:#f4f6f8;--card:#fff;--yel:#ffd84a;--yelink:#101418;
+--ok:#1b7f3b;--okbg:#e4f3e8;--warn:#9a6400;--warnbg:#fff3d1;--bad:#c62828;--badbg:#fde8e6;--pre:#7F77DD;--prod:#1D9E75;--post:#D85A30}
+:root[data-theme=dark]{--bg:#101418;--ink:#eef1f4;--mut:#9aa4ae;--line:#2a3138;--soft:#171d23;--card:#151b21;
+--ok:#5fd38a;--okbg:#173322;--warn:#f2c14e;--warnbg:#3a2f10;--bad:#ff7a70;--badbg:#3d1a18}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:980px;margin:0 auto;padding:12px max(14px,env(safe-area-inset-left)) calc(40px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-right))}
+.nm{font-family:Manrope,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 14px;min-height:38px;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+button.sm{font-size:13px;padding:3px 10px;min-height:30px}
+button:active{transform:scale(.98)}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:38px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.top h1{font-size:22px;margin:0;font-weight:800}
+.mt{font-size:12px;color:var(--mut)}
+.slab{background:var(--yel);color:var(--yelink);border-radius:12px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.slab .clk{font-size:clamp(28px,7vw,40px);font-weight:800;line-height:1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:6px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;cursor:pointer;display:flex;flex-direction:column;gap:10px;min-height:170px}
+.tile:active{transform:scale(.99)}
+.tile.off{cursor:default;opacity:.55;min-height:0}
+.tile.od{border:2px solid var(--bad)}
+.tile .nmx{font-size:26px;font-weight:800}
+.tile .big{font-size:40px;font-weight:800;line-height:1}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px}
+.badge.r{background:var(--bad);color:#fff}.badge.a{background:var(--warnbg);color:var(--warn)}.badge.g{background:var(--okbg);color:var(--ok)}
+.note{border:1px solid var(--line);border-radius:12px;padding:4px 14px;margin-bottom:14px}
+.note h2{font-size:15px;margin:10px 0 4px;display:flex;justify-content:space-between;align-items:center}
+.nrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:9px 0;border-top:1px solid var(--line);align-items:center;cursor:pointer;font-size:14px}
+.nrow:first-of-type{border-top:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.cd{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}
+.cd.od{border:2px solid var(--bad)}
+.mb{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin:3px 0 6px}
+.mb i{display:block;height:100%;transition:width .5s}
+.ki{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px 10px;font-size:13px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);align-items:center}
+.wn{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;border-radius:8px;font-size:14px;margin-bottom:6px}
+.wn.r{background:var(--bad);color:#fff}.wn.a{background:var(--warnbg);color:var(--warn)}
+.tabs{display:flex;border-bottom:1px solid var(--line);margin-top:12px;position:sticky;top:0;background:var(--bg);z-index:2}
+.tb{flex:1;border:0;border-radius:0;background:none;border-bottom:3px solid transparent;color:var(--mut);min-height:44px}
+.tb.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:700}
+.rw{display:grid;grid-template-columns:5px minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
+.rw.dn .t{text-decoration:line-through;color:var(--mut)}
+.rw.od{background:var(--badbg)}
+.rw .t{font-size:15px;font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:3px;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);margin:4px 4px 0 0;white-space:nowrap}
+.chip.ok{background:var(--okbg);color:var(--ok);border-color:transparent}
+.chip.wt{background:var(--warnbg);color:var(--warn);border-color:transparent}
+.chip.rd{background:var(--bad);color:#fff;border-color:transparent}
+.th{width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line);margin:6px 6px 0 0;display:inline-block;vertical-align:top}
+.th.pdf{display:inline-grid;place-items:center;font-size:11px;color:var(--mut);text-decoration:none}
+.up{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;margin-top:6px}
+.er{font-size:13px;color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:90vw}
+.toast.bad{background:var(--bad);color:#fff}
+.empty{color:var(--mut);padding:30px 0;text-align:center}
+.cf{position:fixed;width:8px;height:12px;border-radius:2px;left:50%;top:35%;animation:fl 1.3s ease-out forwards;z-index:30;pointer-events:none}
+.pop{position:fixed;left:50%;top:35%;background:var(--yel);color:var(--yelink);font-size:24px;font-weight:800;padding:10px 20px;border-radius:12px;border:2px solid var(--yelink);white-space:nowrap;animation:pp 1.8s ease-out forwards;pointer-events:none;z-index:31}
+@keyframes fl{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+@keyframes pp{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}20%{transform:translate(-50%,-50%) scale(1.08);opacity:1}80%{opacity:1}100%{transform:translate(-50%,-80%);opacity:0}}
+@media(prefers-reduced-motion:reduce){.cf,.pop{display:none}}
+.hd{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:14px;align-items:center}
+@media(max-width:480px){.hd{grid-template-columns:minmax(0,1fr) 110px}}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:sp 1s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>出貨面板</h1><div style="display:flex;gap:8px;align-items:center"><span id="who" class="mt"></span><button class="sm" id="desk" hidden>💻 電腦版</button><button class="sm" id="reload" aria-label="重新整理">↻</button></div></div>
+  <main id="app"><p class="empty"><span class="spin"></span> 載入中…</p></main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script>
+'use strict';
+// ===== 設定：部署 GAS 後把 /exec 網址貼在這裡 =====
+const API_URL = 'https://script.google.com/macros/s/AKfycbw0YHTixD2CkhtNUCANCQG8xDdsouIrmrqaPQ1WVNygXUiu8FKEm5U5RHUoD5FRIRclUw/exec';
+// 時間軸用的待辦代號（對應「待辦規則」）
+const TIMELINE = [['P02', '訂艙'], ['P06', '進櫃'], ['P10', '疊櫃'], ['P11', '拖走']];
+
+const tgObj = window.Telegram && Telegram.WebApp;
+// 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
+const tg = tgObj && tgObj.initData ? tgObj : null;
+let deskToken = '';
+try {
+  const u = new URL(location.href), t = u.searchParams.get('t');
+  if (t) { localStorage.setItem('ship-token', t); u.searchParams.delete('t'); history.replaceState(null, '', u.pathname + (u.search || '')); }
+  deskToken = localStorage.getItem('ship-token') || '';
+} catch (e) {}
+if (!tg) {
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const setTheme = () => { document.documentElement.dataset.theme = mq.matches ? 'dark' : 'light'; };
+  setTheme(); mq.addEventListener && mq.addEventListener('change', setTheme);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+const D = 86400000, H = 3600000;
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+let DATA = null, view = 'home', cur = '', tab = 'pre', offset = 0, busy = 0, cat = '';
+
+if (tg) {
+  tg.ready(); tg.expand();
+  document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light';
+  tg.onEvent('themeChanged', () => { document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light'; });
+  tg.BackButton.onClick(() => { view = view === 'eq' ? 'cat' : 'home'; render(); });
+}
+const haptic = t => { try { tg && tg.HapticFeedback.notificationOccurred(t || 'success'); } catch (e) {} };
+
+// ===== API =====
+async function api(action, payload) {
+  const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action, initData: tg ? tg.initData : '', token: tg ? '' : deskToken }, payload || {})) });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || '發生錯誤');
+  return j;
+}
+async function load(silent) {
+  if (!tg && !deskToken) { $('#app').innerHTML = '<div class="empty"><p style="font-size:18px;font-weight:700;color:var(--ink)">💻 電腦版登入</p><p>在 Telegram 私訊出貨 bot 輸入 <b>/desktop</b>，<br>bot 會傳你個人的連結，在這台電腦點開就好。</p><p class="mt">之後在 Chrome／Edge 網址列右邊按「安裝」，就會變成桌面程式。</p></div>'; return; }
+  try {
+    if (!silent) $('#app').innerHTML = '<p class="empty"><span class="spin"></span> 載入中…</p>';
+    const j = await api('load');
+    DATA = j; offset = j.now - Date.now();
+    if (tg) $('#desk').hidden = false;
+    $('#who').textContent = (j.me.alias || j.me.name) + (j.me.role ? '・' + j.me.role : '') + (j.me.admin ? '（主管）' : '');
+    if (!silent && tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param && !cur) {
+      const sp = tg.initDataUnsafe.start_param;
+      const hit = DATA.containers.find(c => c.id === sp); if (hit) { cur = sp; cat = hit.type; view = 'eq'; }
+    }
+    render();
+  } catch (e) {
+    if (!silent) { if (!tg && /登入|失效|過期/.test(e.message)) { try { localStorage.removeItem('ship-token'); } catch (x) {} deskToken = ''; }
+      $('#app').innerHTML = '<p class="empty">' + esc(e.message) + '</p><p style="text-align:center"><button onclick="load()">再試一次</button></p>'; }
+  }
+}
+
+// ===== 計算 =====
+const now = () => Date.now() + offset;
+const today0 = () => { const d = new Date(now()); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+const etdT = c => { if (!c.etd) return null; const [y, m, d] = c.etd.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const fd = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
+const fval = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/); return m ? Number(m[2]) + '/' + Number(m[3]) + (m[4] ? ' ' + m[4] + ':' + m[5] : '') : String(v || ''); };
+const stamp = () => { const d = new Date(now()); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const C = id => DATA.containers.find(c => c.id === id);
+const rec = (c, r) => c.records[r.id] || (c.records[r.id] = { assign: '', signs: {}, val: '', files: [] });
+const recR = (c, r) => c.records[r.id] || { assign: '', signs: {}, val: '', files: [] };
+function who(r, x) { if (r.auto) return []; const f = x && x.assign ? x.assign : r.w1; return [f].concat(r.w2 && r.w2 !== f ? [r.w2] : []).filter(Boolean); }
+function done(r, x) { if (r.auto) return !!(x && ((x.files && x.files.length) || (x.signs && x.signs['系統']))); const w = who(r, x); return w.length > 0 && w.every(n => x && x.signs && x.signs[n]); }
+function dline(r, c) { const e = etdT(c); return r.dl === null || r.dl === undefined || e === null ? null : e - r.dl * D; }
+function st(r, c) { const x = recR(c, r); if (done(r, x)) return 'done'; const t = dline(r, c); if (t === null) return ''; const n = today0(); if (n > t) return 'over'; if ((t - n) / D <= DATA.soonDays) return 'soon'; return ''; }
+const cnt = (c, s) => { const a = rulesFor(c).filter(r => r.stage === s); return [a.filter(r => done(r, recR(c, r))).length, a.length]; };
+const pc = c => [c.prod.filter(p => p.by).length, c.prod.length];
+const pq = c => { let d = 0, q = 0; c.prod.forEach(p => { q += p.qty; if (p.by) d += p.made; }); return q ? d / q : 0; };
+const ruleBy = id => DATA.rules.find(r => r.id === id);
+// 每一類（雜項、大進、國內）有自己的規則：待辦規則「適用類型」空白＝全部適用
+const rulesFor = c => DATA.rules.filter(r => !r.types || !r.types.length || r.types.includes(c.type));
+// 負責欄位可以是姓名、工作項目或工作部門
+const myName = () => DATA.me.alias || DATA.me.name;
+const isMe = slot => !!slot && [DATA.me.name, DATA.me.alias, DATA.me.role, DATA.me.dept].includes(slot);
+const signedByMe = v => String(v || '').indexOf(myName() + ' ') === 0;
+function ms(c) { let m = -1; TIMELINE.forEach(([id], i) => { const r = ruleBy(id); if (r && done(r, recR(c, r))) m = i; }); return m; }
+function warns(c) { const w = []; rulesFor(c).forEach(r => { if (!r.warn) return; const s = st(r, c); if (s !== 'over' && s !== 'soon') return; const x = recR(c, r); const miss = who(r, x).filter(n => !x.signs[n]).join('、'); w.push([s === 'over' ? 'r' : 'a', r.title + (s === 'over' ? ' 已逾期' : ' 快到期') + '（期限 ' + fd(dline(r, c)) + '）' + (miss ? '・' + miss : ''), dline(r, c)]); }); return w.sort((a, b) => a[0] === b[0] ? a[2] - b[2] : a[0] < b[0] ? 1 : -1); }
+const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / D); return { d, txt: d + '天 ' + pad(Math.floor(ms % D / H)) + ':' + pad(Math.floor(ms % H / 60000)) + ':' + pad(Math.floor(ms % 60000 / 1000)) }; };
+const colr = d => d <= 2 ? 'var(--bad)' : d <= 7 ? 'var(--warn)' : 'var(--ok)';
+
+// ===== 圖形 =====
+function ring(c, sz) { const e = etdT(c); if (e === null) return ''; const L = left(e - now()), f = Math.min(1, Math.max(0, (e - now()) / (40 * D))), k = 163.4;
+  return '<svg viewBox="0 0 64 64" width="' + sz + '" height="' + sz + '" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="var(--soft)" stroke-width="6"/><circle cx="32" cy="32" r="26" fill="none" stroke="' + colr(L.d) + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + (k * f).toFixed(1) + ' ' + k + '" transform="rotate(-90 32 32)"/><text x="32" y="31" text-anchor="middle" class="nm" style="font-size:16px;font-weight:800;fill:var(--ink)">' + L.d + '</text><text x="32" y="44" text-anchor="middle" style="font-size:9px;fill:var(--mut)">天</text></svg>'; }
+function box(p) { const w = Math.round(112 * Math.min(1, p)); let l = ''; for (let x = 12; x < 116; x += 8) l += '<line x1="' + x + '" y1="6" x2="' + x + '" y2="44" stroke="var(--line)" stroke-width="0.8"/>';
+  return '<svg viewBox="0 0 124 50" width="100%" aria-hidden="true"><rect x="4" y="4" width="116" height="42" rx="3" fill="var(--soft)"/><rect x="6" y="6" width="' + w + '" height="38" fill="var(--prod)"/>' + l + '<rect x="4" y="4" width="116" height="42" rx="3" fill="none" stroke="var(--mut)" stroke-width="1.5"/><line x1="112" y1="8" x2="112" y2="42" stroke="var(--mut)"/><text x="62" y="30" text-anchor="middle" class="nm" style="font-size:12px;font-weight:800;fill:var(--ink)">' + Math.round(p * 100) + '%</text></svg>'; }
+const bar = (lb, v, c) => '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mut)"><span>' + lb + '</span><span class="nm">' + v[0] + ' / ' + v[1] + '</span></div><div class="mb"><i style="width:' + (v[1] ? Math.round(v[0] / v[1] * 100) : 0) + '%;background:' + c + '"></i></div>';
+function tl(m) { const names = TIMELINE.map(t => t[1]).concat(['ETD']); return '<div style="display:flex;margin-top:6px">' + names.map((s, i) => '<div style="flex:1;text-align:center;font-size:11px;color:' + (i <= m + 1 ? 'var(--ink)' : 'var(--mut)') + '"><div style="width:10px;height:10px;border-radius:50%;margin:0 auto 3px;' + (i <= m ? 'background:var(--ink)' : i === m + 1 ? 'background:var(--yel);border:2px solid var(--yelink)' : 'border:1.5px solid var(--line)') + '"></div>' + s + '</div>').join('') + '</div>'; }
+function key(c) { const rows = rulesFor(c).filter(r => r.main); if (!rows.length) return '';
+  return '<div class="ki">' + rows.map(r => { const s = st(r, c), x = recR(c, r), dn = done(r, x); let v, t;
+    if (r.auto) { v = dn ? '已收到' : '未收到'; t = dn && x.files && x.files[0] ? '<a href="' + esc(x.files[0].url) + '" target="_blank" class="sm" style="font-size:12px" onclick="event.stopPropagation()">開啟</a>' : ''; }
+    else if (r.ask) { v = x.val ? fval(x.val) : '—'; t = dn ? '<span style="color:var(--ok)">定案</span>' : x.val ? '<span style="color:var(--warn)">待 ' + esc(who(r, x).filter(n => !x.signs[n]).join('、')) + '</span>' : '<span class="mt">未定</span>'; }
+    else { const dl = dline(r, c); v = dn ? '已完成' : dl !== null ? '期限 ' + fd(dl) : '—'; t = dn ? (x.files && x.files[0] ? '<a href="' + esc(x.files[0].url) + '" target="_blank" style="font-size:12px" onclick="event.stopPropagation()">開啟</a>' : '<span style="color:var(--ok)">完成</span>') : '<span class="mt">未做</span>'; }
+    if (s === 'over') t = '<span class="chip rd" style="margin:0">⚠ 逾期</span>';
+    return '<span style="color:' + (s === 'over' ? 'var(--bad)' : 'var(--mut)') + '">' + (s === 'over' ? '⚠' : '•') + '</span><span><span class="mt" style="font-size:13px">' + esc(r.short || r.ask || r.title) + '</span> <span class="nm">' + esc(v) + '</span></span><span style="font-size:12px">' + t + '</span>'; }).join('') + '</div>'; }
+
+// ===== 畫面 =====
+/** 第一頁：重要通知＋三個分類大格子（不放明細） */
+function home() {
+  const types = DATA.types && DATA.types.length ? DATA.types : ['雜項'];
+  const notes = [];
+  DATA.containers.forEach(c => warns(c).forEach(x => notes.push({ lv: x[0], c: c, t: x[1], d: x[2] })));
+  notes.sort((a, b) => (a.lv === b.lv ? a.d - b.d : a.lv === 'r' ? -1 : 1));
+  const nr = notes.filter(n => n.lv === 'r').length;
+  const noteHtml = '<div class="note"><h2><span>📢 重要通知</span>' + (notes.length ? '<span class="badge ' + (nr ? 'r' : 'a') + '">' + (nr ? nr + ' 項逾期' : notes.length + ' 項快到期') + '</span>' : '') + '</h2>' +
+    (notes.length ? notes.slice(0, 8).map(n => '<div class="nrow" data-go="' + esc(n.c.id) + '"><span class="badge ' + n.lv + '">' + (n.lv === 'r' ? '逾期' : '快到期') + '</span><span><b>' + esc(n.c.type + '・' + n.c.code + ' ' + n.c.port) + '</b>　' + esc(n.t) + '</span><span class="mt">›</span></div>').join('') + (notes.length > 8 ? '<div class="mt" style="padding:6px 0 10px">還有 ' + (notes.length - 8) + ' 項，點進分類看</div>' : '')
+      : '<div class="mt" style="padding:4px 0 12px">目前沒有逾期或快到期的事項 👍</div>') + '</div>';
+  const tiles = types.map(t => {
+    const list = DATA.containers.filter(c => c.type === t);
+    const live = !DATA.liveTypes || DATA.liveTypes.includes(t);
+    const r = list.reduce((n, c) => n + warns(c).filter(x => x[0] === 'r').length, 0), a = list.reduce((n, c) => n + warns(c).filter(x => x[0] === 'a').length, 0);
+    const next = list.filter(c => etdT(c) !== null && etdT(c) >= today0()).sort((x, y) => etdT(x) - etdT(y))[0];
+    if (!live) return '<div class="tile off"><div class="nmx">' + esc(t) + '</div><div class="mt" style="font-size:14px">還沒上線</div></div>';
+    return '<div class="tile' + (r ? ' od' : '') + '" data-cat="' + esc(t) + '"><div style="display:flex;justify-content:space-between;align-items:center"><span class="nmx">' + esc(t) + '</span><span class="mt" style="font-size:20px">›</span></div>' +
+      '<div><span class="big nm">' + list.length + '</span> <span class="mt">櫃進行中</span></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (r ? '<span class="badge r">⚠ ' + r + ' 逾期</span>' : '') + (a ? '<span class="badge a">' + a + ' 快到期</span>' : '') + (!r && !a ? '<span class="badge g">✓ 正常</span>' : '') + '</div>' +
+      '<div class="mt" style="font-size:13px">' + (next ? '下一櫃 ' + esc(next.code + ' ' + next.port) + '・ETD ' + fd(etdT(next)) + '（' + Math.ceil((etdT(next) - today0()) / D) + ' 天）' : '沒有待出貨的櫃') + '</div></div>';
+  }).join('');
+  return noteHtml + '<div class="tiles">' + tiles + '</div>';
+}
+
+function ov() {
+  const types = DATA.types && DATA.types.length ? DATA.types : ['雜項'];
+  if (!types.includes(cat)) cat = types[0];
+  const tabsHtml = (tg ? '' : '<button class="sm" data-home style="margin-bottom:10px">← 出貨面板</button>') + '<div style="font-size:22px;font-weight:800;margin-bottom:10px">' + esc(cat) + '</div>';
+  const list = DATA.containers.filter(c => c.type === cat);
+  if (!list.length) return tabsHtml + '<p class="empty">' + (DATA.liveTypes && !DATA.liveTypes.includes(cat) ? esc(cat) + ' 還沒上線，規則準備好後會接上。' : '目前沒有進行中的櫃。訂單填好後會自動出現。') + '</p>';
+  const next = list.find(c => etdT(c) !== null && etdT(c) >= today0()) || list[0];
+  let w = []; list.forEach(c => warns(c).forEach(x => w.push([x[0], c, x[1]]))); w.sort((a, b) => a[0] < b[0] ? 1 : -1);
+  return tabsHtml + '<div class="slab"><div><div style="font-size:13px;font-weight:700">下一櫃出貨・' + esc(cat) + '</div><div style="font-size:20px;font-weight:800">' + esc(next.code + ' ' + next.port) + '・ETD 倒數</div></div><div id="big" class="nm clk" data-id="' + esc(next.id) + '"></div></div>' +
+    w.map(x => '<div class="wn ' + x[0] + '" data-go="' + esc(x[1].id) + '" style="cursor:pointer"><span>⚠</span><span><b>' + esc(x[1].code + ' ' + x[1].port) + '</b>・' + esc(x[2]) + '</span></div>').join('') +
+    '<div class="grid">' + list.map(c => { const od = warns(c).some(x => x[0] === 'r');
+      return '<div class="cd' + (od ? ' od' : '') + '" data-go="' + esc(c.id) + '"><div style="display:flex;justify-content:space-between;gap:8px"><div><div style="font-size:18px;font-weight:800">' + esc(c.code + ' ' + c.port) + (od ? ' <span style="color:var(--bad)">⚠</span>' : '') + '</div><div class="mt">' + esc([c.po ? 'P/O ' + c.po : '', c.cutoff ? '結關 ' + fd(etdT({ etd: c.cutoff })) : '', etdT(c) !== null ? 'ETD ' + fd(etdT(c)) : ''].filter(Boolean).join('・')) + '</div></div>' + ring(c, 56) + '</div><div style="margin:6px 0">' + box(pq(c)) + '</div>' + bar('前置', cnt(c, 'pre'), 'var(--pre)') + bar('生產', pc(c), 'var(--prod)') + bar('後置', cnt(c, 'post'), 'var(--post)') + tl(ms(c)) + key(c) + '</div>'; }).join('') + '</div>';
+}
+function chips(r, x) { if (r.auto) return '<span class="chip ok">🤖 系統</span>'; const W = who(r, x), two = W.length > 1;
+  return W.map(k => x.signs[k] ? '<span class="chip ok">✓ ' + (String(x.signs[k]).indexOf(k + ' ') === 0 ? '' : esc(k) + ' ') + esc(x.signs[k]) + '</span>' : '<span class="chip' + (two ? ' wt' : '') + '">' + esc(k) + (two ? ' 待確認' : '') + '</span>').join(''); }
+function row(c, r) {
+  const x = recR(c, r), dn = done(r, x), s = st(r, c), W = who(r, x), admin = DATA.me.admin, two = W.length > 1;
+  const mySlot = W.find(k => isMe(k) && !x.signs[k]), mine = !!mySlot || W.some(isMe), signed = !mySlot && W.some(k => signedByMe(x.signs[k]));
+  const proxy = !mySlot && admin && !dn && !r.auto ? W.find(n => !x.signs[n]) : '';
+  let act = '';
+  if (r.auto) act = x.files && x.files[0] ? '<a href="' + esc(x.files[0].url) + '" target="_blank"><button class="sm">📄 SO</button></a>' : (admin ? '<button class="sm" data-ok="' + r.id + '">手動完成</button>' : '');
+  else if (mySlot) act = '<button class="pri" data-ok="' + r.id + '">' + (two ? '我確認' : '完成') + '</button>';
+  else if (signed) act = '<button class="sm" data-un="' + r.id + '">取消</button>';
+  else if (proxy) act = '<button class="sm" data-ok="' + r.id + '" data-as="' + esc(proxy) + '">代 ' + esc(proxy) + ' 完成</button>';
+  const meta = []; if (r.note) meta.push(esc(r.note)); const dl = dline(r, c); if (dl !== null && !dn) meta.push('期限 ' + fd(dl) + '（ETD 前 ' + r.dl + ' 天）');
+  if (r.ask && x.val) meta.push(esc(r.ask) + ' <b class="nm" style="color:var(--ink)">' + esc(fval(x.val)) + '</b>' + (two && !dn && Object.keys(x.signs)[0] ? '（' + esc(Object.keys(x.signs)[0]) + ' 提議）' : ''));
+  let ex = '';
+  if (r.ask && !dn && (mySlot || proxy)) ex += x.val && two ? '<div class="mt" style="margin-top:4px">同意就按確認；要改時間改這裡：<br><input type="datetime-local" data-in="' + r.id + '" value="' + esc(x.val) + '" style="margin-top:4px"></div>' : x.val ? '' : '<div style="margin-top:6px"><input type="datetime-local" data-in="' + r.id + '" aria-label="' + esc(r.ask) + '"></div>';
+  ex += '<div class="er" data-er="' + r.id + '"></div>';
+  if (r.photo || (r.auto && x.files && x.files.length)) {
+    ex += '<div>' + (x.files || []).map(f => f.uploading ? '<span class="th pdf"><span class="spin"></span></span>' : /\.pdf$/i.test(f.n) ? '<a class="th pdf" href="' + esc(f.url) + '" target="_blank">PDF</a>' : (f.thumb ? '<a href="' + esc(f.url) + '" target="_blank"><img class="th" alt="' + esc(f.n) + '" src="' + esc(f.thumb) + '"></a>' : '<a class="th pdf" href="' + esc(f.url) + '" target="_blank" title="' + esc(f.n + '・' + (f.by || '') + ' ' + (f.at || '')) + '">📷<br>' + esc(f.at || '') + '</a>')).join('') + '</div>';
+    if (r.photo && (mine || admin)) ex += '<label class="up">📷 拍照／附檔<input type="file" accept="image/*,application/pdf" data-up="' + r.id + '" hidden></label>';
+  }
+  if (admin && !r.auto && !two && !dn) ex += '<div class="mt" style="margin-top:6px">指派給 <select data-as-rule="' + r.id + '" style="font-size:13px;min-height:30px;padding:2px 6px">' + DATA.people.map(n => '<option' + (W[0] === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>';
+  const badge = s === 'over' ? ' <span class="chip rd" style="margin:0">⚠ 逾期</span>' : s === 'soon' ? ' <span class="chip wt" style="margin:0">快到期</span>' : '';
+  return '<div class="rw' + (dn ? ' dn' : '') + (s === 'over' ? ' od' : '') + '"><div style="align-self:stretch;background:' + (r.stage === 'pre' ? 'var(--pre)' : 'var(--post)') + '"></div><div><div class="t">' + esc(r.title) + (r.photo ? ' 📷' : '') + badge + (two ? ' <span class="chip wt" style="margin:0">兩人確認</span>' : '') + '</div><div>' + chips(r, x) + '</div>' + (meta.length ? '<div class="mt" style="margin-top:4px">' + meta.join('・') + '</div>' : '') + ex + '</div><div>' + act + '</div></div>';
+}
+function prow(c, p) {
+  const can = DATA.me.prod || DATA.me.admin, df = p.by ? p.made - p.qty : 0;
+  return '<div class="rw' + (p.by ? ' dn' : '') + '"><div style="align-self:stretch;background:var(--prod)"></div><div><div class="t">' + esc(p.code + ' ' + p.name) + '</div><div class="mt nm">🔒 出貨 ' + p.qty + ' 支' + (p.boxes ? '・' + p.boxes + ' 箱' : '') + (p.by ? '・生產 ' + p.made + ' 支・' + esc(p.by) + ' ' + esc(p.at) + (p.src === '自動' ? '（自動）' : '') : '') + '</div>' + (df ? '<div class="er">與出貨數量差 ' + (df > 0 ? '+' : '') + df + ' 支</div>' : '') + '<div class="er" data-er="p' + esc(p.code) + '"></div></div>' +
+    (p.by ? (can ? '<button class="sm" data-fx="' + esc(p.code) + '">修正</button>' : '') : can ? '<div style="display:flex;gap:6px;align-items:center"><input type="number" inputmode="numeric" min="0" step="1" value="' + p.made + '" data-in="p' + esc(p.code) + '" style="width:80px" aria-label="生產數量"><button class="pri" data-cf="' + esc(p.code) + '">確認</button></div>' : '<span class="mt">待生產組</span>') + '</div>';
+}
+function det() {
+  const c = C(cur); if (!c) { view = 'home'; return home(); }
+  const P = cnt(c, 'pre'), Q = pc(c), R = cnt(c, 'post');
+  let body;
+  if (tab === 'prod') body = c.prod.length ? '<div class="mt" style="padding:8px 0">生產數量預設等於出貨數量，對就按確認，不對再改。</div>' + c.prod.slice().sort((a, b) => !!a.by - !!b.by).map(p => prow(c, p)).join('') : '<p class="empty">還沒有品項</p>';
+  else body = rulesFor(c).filter(r => r.stage === tab).map(r => row(c, r)).join('');
+  return (tg ? '' : '<button class="sm" data-back style="margin-bottom:10px">← ' + esc(c.type) + '</button>') +
+    '<div class="hd"><div><div style="font-size:22px;font-weight:800">' + esc(c.code + ' ' + c.port) + '</div><div class="mt">' + esc([c.type, c.po ? 'P/O ' + c.po : '', c.cutoff ? '結關 ' + fd(etdT({ etd: c.cutoff })) : '', 'ETD ' + c.etd].filter(Boolean).join('・')) + '</div><div id="cdt" class="nm" style="font-size:15px;font-weight:700;margin-top:4px" data-id="' + esc(c.id) + '"></div>' + tl(ms(c)) + '</div><div style="display:flex;gap:8px;align-items:center">' + ring(c, 60) + '<div style="flex:1">' + box(pq(c)) + '</div></div></div>' +
+    warns(c).map(x => '<div class="wn ' + x[0] + '" style="margin-top:8px"><span>⚠</span><span>' + esc(x[1]) + '</span></div>').join('') + key(c) +
+    '<div class="tabs"><button class="tb' + (tab === 'pre' ? ' on' : '') + '" data-tab="pre">前置 ' + P.join('/') + '</button><button class="tb' + (tab === 'prod' ? ' on' : '') + '" data-tab="prod">生產 ' + Q.join('/') + '</button><button class="tb' + (tab === 'post' ? ' on' : '') + '" data-tab="post">後置 ' + R.join('/') + '</button></div>' + body;
+}
+function render() {
+  if (!DATA) return;
+  const y = window.scrollY;
+  $('#app').innerHTML = view === 'eq' ? det() : view === 'cat' ? ov() : home();
+  if (tg) view === 'home' ? tg.BackButton.hide() : tg.BackButton.show();
+  tick(); window.scrollTo(0, y);
+}
+function tick() {
+  ['#big', '#cdt'].forEach(s => { const el = $(s); if (!el) return; const c = C(el.dataset.id); if (c && etdT(c) !== null) el.textContent = (s === '#cdt' ? 'ETD 倒數 ' : '') + left(etdT(c) - now()).txt; });
+}
+setInterval(tick, 1000);
+setInterval(() => { if (!document.hidden && !busy && !document.activeElement.matches('input,select')) load(true); }, 60000);
+
+// ===== 互動 =====
+function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, bad ? 5000 : 2600); }
+function boom(msg) { const cs = ['#ffd84a', '#1D9E75', '#7F77DD', '#D85A30', '#378ADD']; for (let i = 0; i < 26; i++) { const s = document.createElement('span'); s.className = 'cf'; s.style.background = cs[i % 5]; s.style.setProperty('--x', (Math.random() * 340 - 170 | 0) + 'px'); s.style.setProperty('--y', (-Math.random() * 220 - 40 | 0) + 'px'); s.style.setProperty('--r', (Math.random() * 720 - 360 | 0) + 'deg'); document.body.appendChild(s); setTimeout(() => s.remove(), 1400); }
+  const p = document.createElement('div'); p.className = 'pop'; p.textContent = msg; document.body.appendChild(p); setTimeout(() => p.remove(), 1900); haptic('success'); }
+const er = (k, m) => { const r = document.querySelector('[data-er="' + k + '"]'); if (r) r.textContent = m; };
+
+/** 樂觀更新：先改畫面，背景送出；失敗就還原並提示 */
+async function optimistic(c, mutate, action, payload, okMsg) {
+  const backup = JSON.stringify(c);
+  mutate(); render(); haptic('success');
+  busy++;
+  try {
+    const j = await api(action, payload);
+    Object.assign(c, j.container); render();
+    if (j.msg) toast(j.msg); else if (okMsg) toast(okMsg);
+  } catch (e) {
+    Object.assign(c, JSON.parse(backup)); render(); toast(e.message, true); haptic('error');
+  } finally { busy--; }
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button,[data-go],[data-cat]'); if (!t) return;
+  if (t.id === 'reload') { load(); return; }
+  if (t.id === 'desk') { api('desktopLink').then(() => toast('已私訊你電腦版連結，到電腦的 Telegram 點開')).catch(err => toast(err.message, true)); return; }
+  if ('home' in t.dataset) { view = 'home'; render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.cat) { cat = t.dataset.cat; view = 'cat'; render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.go) { cur = t.dataset.go; const hit = C(cur); if (hit) cat = hit.type; view = 'eq'; tab = 'pre'; render(); window.scrollTo(0, 0); return; }
+  if ('back' in t.dataset) { view = 'cat'; render(); return; }
+  if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
+  const c = C(cur); if (!c) return;
+  if (t.dataset.ok) {
+    const r = ruleBy(t.dataset.ok), x = rec(c, r), as = t.dataset.as || '', W = who(r, x);
+    const signer = r.auto ? '系統' : as || W.find(k => isMe(k) && !x.signs[k]) || W.find(k => !x.signs[k]);
+    let val = x.val;
+    if (r.ask) { const inp = document.querySelector('[data-in="' + r.id + '"]'); val = inp ? inp.value : x.val; if (!val) { er(r.id, '請先選' + r.ask); return; } }
+    const before = [cnt(c, 'pre')[0], cnt(c, 'post')[0]];
+    optimistic(c, () => { if (r.ask) { if (x.val && val !== x.val && Object.keys(x.signs).length) x.signs = {}; x.val = val; } x.signs[signer] = myName() + ' ' + stamp(); },
+      'sign', { cid: c.id, rid: r.id, val: val, as: as }, '已記錄：' + r.title);
+    const a = cnt(c, r.stage); if (a[0] === a[1] && before[r.stage === 'pre' ? 0 : 1] < a[1]) boom((r.stage === 'pre' ? '前置' : '後置') + '全部完成');
+    return;
+  }
+  if (t.dataset.un) { const r = ruleBy(t.dataset.un), x = rec(c, r), k = who(r, x).find(z => signedByMe(x.signs[z])); optimistic(c, () => { delete x.signs[k]; }, 'unsign', { cid: c.id, rid: r.id }); return; }
+  if (t.dataset.cf) {
+    const p = c.prod.find(z => z.code === t.dataset.cf), n = Math.round(Number(document.querySelector('[data-in="p' + p.code + '"]').value));
+    if (isNaN(n) || n < 0) { er('p' + p.code, '數量不對'); return; }
+    const was = pc(c)[0];
+    optimistic(c, () => { p.made = n; p.by = myName(); p.at = stamp(); p.src = '手動'; }, 'prodConfirm', { cid: c.id, code: p.code, qty: n }, n !== p.qty ? '已確認，與出貨數量不同' : '已確認：' + p.code);
+    if (pc(c)[0] === c.prod.length && was < c.prod.length) boom(c.code + ' 生產全部確認');
+    return;
+  }
+  if (t.dataset.fx) { const p = c.prod.find(z => z.code === t.dataset.fx); optimistic(c, () => { p.by = ''; p.at = ''; }, 'prodReopen', { cid: c.id, code: p.code }); return; }
+});
+document.addEventListener('change', async e => {
+  const el = e.target, c = C(cur); if (!c) return;
+  if (el.dataset.asRule) { const r = ruleBy(el.dataset.asRule), x = rec(c, r); optimistic(c, () => { x.assign = el.value === r.w1 ? '' : el.value; }, 'assign', { cid: c.id, rid: r.id, name: el.value }, '已指派給 ' + el.value); return; }
+  if (el.dataset.up && el.files[0]) {
+    const r = ruleBy(el.dataset.up), x = rec(c, r), f = el.files[0];
+    let data, mime = f.type || 'image/jpeg', thumb = '';
+    try {
+      if (mime.startsWith('image/')) { const o = await shrink(f); data = o.data; thumb = o.url; mime = 'image/jpeg'; }
+      else { if (f.size > 8e6) throw new Error('檔案太大（8MB 以內）'); data = await b64(f); }
+    } catch (err) { toast(err.message, true); return; }
+    const tmp = { n: f.name, uploading: 1 }; x.files.push(tmp); render(); busy++;
+    try { const j = await api('upload', { cid: c.id, rid: r.id, mime: mime, data: data }); Object.assign(c, j.container); const nf = rec(c, r).files.slice(-1)[0]; if (nf && thumb) nf.thumb = thumb; render(); toast('已上傳並存到 Drive'); haptic('success'); }
+    catch (err) { x.files = x.files.filter(z => z !== tmp); render(); toast(err.message, true); }
+    finally { busy--; }
+  }
+});
+document.addEventListener('input', e => { const k = e.target.dataset.in; if (k) er(k, ''); });
+
+/** 照片先在手機上壓縮（長邊 1600px），上傳快、Drive 也不會塞爆 */
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const url = cv.toDataURL('image/jpeg', 0.82); URL.revokeObjectURL(u); res({ data: url.split(',')[1], url: url }); };
+    img.onerror = () => rej(new Error('讀不到這張照片')); img.src = u;
+  });
+}
+function b64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('讀不到檔案')); r.readAsDataURL(file); }); }
+
+load();
+</script>
+</body>
+</html>
+
