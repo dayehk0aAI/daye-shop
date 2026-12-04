@@ -154,7 +154,9 @@ const now = () => Date.now() + offset;
 const today0 = () => { const d = new Date(now()); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 const etdT = c => { if (!c.etd) return null; const [y, m, d] = c.etd.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
 const fd = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
-const fval = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/); return m ? Number(m[2]) + '/' + Number(m[3]) + (m[4] ? ' ' + m[4] + ':' + m[5] : '') : String(v || ''); };
+// 2026-12-24T14:40 → 2026/12/24 下午2點40分
+const fval = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/); if (!m) return String(v || ''); let s = m[1] + '/' + Number(m[2]) + '/' + Number(m[3]); if (m[4]) { const h = Number(m[4]), mi = Number(m[5]); s += ' ' + (h < 12 ? '上午' : '下午') + (h % 12 === 0 ? 12 : h % 12) + '點' + (mi ? pad(mi) + '分' : ''); } return s; };
+const editing = {};
 const stamp = () => { const d = new Date(now()); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const C = id => DATA.containers.find(c => c.id === id);
 const rec = (c, r) => c.records[r.id] || (c.records[r.id] = { assign: '', signs: {}, val: '', files: [] });
@@ -252,6 +254,11 @@ function row(c, r) {
       '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">' + inp + act + '</div>';
     act = '';
   }
+  // 已經有時間的項目：負責的人或主管可以改時間
+  if (r.ask && x.val && !askHere && (W.some(isMe) || admin)) {
+    ex += editing[r.id] ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><input type="datetime-local" data-in="' + r.id + '" value="' + esc(x.val) + '" aria-label="' + esc(r.ask) + '"><button class="pri" data-sv="' + r.id + '">儲存</button><button class="sm" data-ed="' + r.id + '">取消</button></div>' + (two ? '<div class="mt">改了以後，另一個人要重新確認</div>' : '')
+      : '<div style="margin-top:6px"><button class="sm" data-ed="' + r.id + '">✏️ 改時間</button></div>';
+  }
   ex += '<div class="er" data-er="' + r.id + '"></div>';
   if (r.photo || (r.auto && x.files && x.files.length)) {
     ex += '<div>' + (x.files || []).map(f => f.uploading ? '<span class="th pdf"><span class="spin"></span></span>' : /\.pdf$/i.test(f.n) ? '<a class="th pdf" href="' + esc(f.url) + '" target="_blank">PDF</a>' : (f.thumb ? '<a href="' + esc(f.url) + '" target="_blank"><img class="th" alt="' + esc(f.n) + '" src="' + esc(f.thumb) + '"></a>' : '<a class="th pdf" href="' + esc(f.url) + '" target="_blank" title="' + esc(f.n + '・' + (f.by || '') + ' ' + (f.at || '')) + '">📷<br>' + esc(f.at || '') + '</a>')).join('') + '</div>';
@@ -329,6 +336,14 @@ document.addEventListener('click', e => {
     optimistic(c, () => { if (r.ask) { if (x.val && val !== x.val && Object.keys(x.signs).length) x.signs = {}; x.val = val; } x.signs[signer] = myName() + ' ' + stamp(); },
       'sign', { cid: c.id, rid: r.id, val: val, as: as }, '已記錄：' + r.title);
     const a = cnt(c, r.stage); if (a[0] === a[1] && before[r.stage === 'pre' ? 0 : 1] < a[1]) boom((r.stage === 'pre' ? '前置' : '後置') + '全部完成');
+    return;
+  }
+  if (t.dataset.ed) { editing[t.dataset.ed] = !editing[t.dataset.ed]; render(); return; }
+  if (t.dataset.sv) {
+    const r = ruleBy(t.dataset.sv), x = rec(c, r), inp = document.querySelector('[data-in="' + r.id + '"]'), v = inp ? inp.value : '';
+    if (!v) { er(r.id, '請先選' + r.ask); return; }
+    const W = who(r, x); delete editing[r.id];
+    optimistic(c, () => { x.val = v; if (W.length > 1) { const k = W.find(isMe); Object.keys(x.signs).forEach(s => { if (s !== k) delete x.signs[s]; }); if (k) x.signs[k] = myName() + ' ' + stamp(); } }, 'setVal', { cid: c.id, rid: r.id, val: v }, r.ask + ' 已改成 ' + fval(v));
     return;
   }
   if (t.dataset.un) { const r = ruleBy(t.dataset.un), x = rec(c, r), k = who(r, x).find(z => signedByMe(x.signs[z])); optimistic(c, () => { delete x.signs[k]; }, 'unsign', { cid: c.id, rid: r.id }); return; }
