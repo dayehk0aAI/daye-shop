@@ -207,9 +207,9 @@ const bar = (lb, v, c) => '<div style="display:flex;justify-content:space-betwee
 function tl(m, c) { const names = TIMELINE.map(t => t[1]).concat(['結關' + (c && c.cutoff ? '<div style="font-size:10px">' + esc(cutTxt(c).split(' ')[0]) + '</div>' : ''), 'ETD' + (c && etdT(c) !== null ? '<div style="font-size:10px">' + fd(etdT(c)) + '</div>' : ''), '提單']); return '<div style="display:flex;margin-top:6px">' + names.map((s, i) => '<div style="flex:1;text-align:center;font-size:11px;color:' + (i <= m + 1 ? 'var(--ink)' : 'var(--mut)') + '"><div style="width:10px;height:10px;border-radius:50%;margin:0 auto 3px;' + (i <= m ? 'background:var(--ink)' : i === m + 1 ? 'background:var(--yel);border:2px solid var(--yelink)' : 'border:1.5px solid var(--line)') + '"></div>' + s + '</div>').join('') + '</div>'; }
 function key(c) { const rows = rulesFor(c).filter(r => r.main); if (!rows.length) return '';
   return '<div class="ki">' + rows.map(r => { const s = st(r, c), x = recR(c, r), dn = done(r, x); let v, t;
-    if (r.auto) { v = dn ? '已收到' : '未收到'; t = dn && x.files && x.files[0] ? '<a href="' + esc(x.files[0].url) + '" target="_blank" class="sm" style="font-size:12px" onclick="event.stopPropagation()">開啟</a>' : ''; }
+    if (r.auto) { v = dn ? '已收到' : '未收到'; t = dn && x.files && x.files.length ? '<a href="' + esc(x.files[x.files.length - 1].url) + '" target="_blank" class="sm" style="font-size:12px" onclick="event.stopPropagation()">開啟</a>' : ''; }
     else if (r.ask) { v = x.val ? fval(x.val) : '—'; t = dn ? '<span style="color:var(--ok)">定案</span>' : x.val ? '<span style="color:var(--warn)">待 ' + esc(who(r, x).filter(n => !x.signs[n]).join('、')) + '</span>' : '<span class="mt">未定</span>'; }
-    else { const dl = dline(r, c); v = dn ? '已完成' : dl !== null ? '期限 ' + fd(dl) : '—'; t = dn ? (x.files && x.files[0] ? '<a href="' + esc(x.files[0].url) + '" target="_blank" style="font-size:12px" onclick="event.stopPropagation()">開啟</a>' : '<span style="color:var(--ok)">完成</span>') : '<span class="mt">未做</span>'; }
+    else { const dl = dline(r, c); v = dn ? '已完成' : dl !== null ? '期限 ' + fd(dl) : '—'; t = dn ? (x.files && x.files.length ? '<a href="' + esc(x.files[x.files.length - 1].url) + '" target="_blank" style="font-size:12px" onclick="event.stopPropagation()">開啟</a>' : '<span style="color:var(--ok)">完成</span>') : '<span class="mt">未做</span>'; }
     if (s === 'over') t = '<span class="chip rd" style="margin:0">⚠ 逾期</span>';
     return '<span style="color:' + (s === 'over' ? 'var(--bad)' : 'var(--mut)') + '">' + (s === 'over' ? '⚠' : '•') + '</span><span><span class="mt" style="font-size:13px">' + esc(r.short || r.ask || r.title) + '</span> <span class="nm">' + esc(v) + '</span></span><span style="font-size:12px">' + t + '</span>'; }).join('') + '</div>'; }
 
@@ -258,7 +258,7 @@ function row(c, r) {
   const mySlot = W.find(k => isMe(k) && !x.signs[k]), mine = !!mySlot || W.some(isMe), signed = !mySlot && W.some(k => signedByMe(x.signs[k]));
   const proxy = !mySlot && admin && !dn && !r.auto ? W.find(n => !x.signs[n]) : '';
   let act = '';
-  if (r.auto) act = x.files && x.files[0] ? '<a href="' + esc(x.files[0].url) + '" target="_blank"><button class="sm">📄 SO</button></a>' : (admin ? '<button class="sm" data-ok="' + r.id + '">手動完成</button>' : '');
+  if (r.auto) act = x.files && x.files.length ? '<a href="' + esc(x.files[x.files.length - 1].url) + '" target="_blank"><button class="sm">📄 SO</button></a>' : (admin ? '<button class="sm" data-ok="' + r.id + '">手動完成</button>' : '');
   else if (mySlot) act = '<button class="pri" data-ok="' + r.id + '">' + (two ? '我確認' : '完成') + '</button>';
   else if (signed) act = '<button class="sm" data-un="' + r.id + '">取消</button>';
   else if (proxy) act = '<button class="sm" data-ok="' + r.id + '" data-as="' + esc(proxy) + '">代 ' + esc(proxy) + ' 完成</button>';
