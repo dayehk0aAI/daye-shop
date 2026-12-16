@@ -92,6 +92,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 const API_URL = 'https://script.google.com/macros/s/AKfycbw0YHTixD2CkhtNUCANCQG8xDdsouIrmrqaPQ1WVNygXUiu8FKEm5U5RHUoD5FRIRclUw/exec';
 // 時間軸用的待辦代號（對應「待辦規則」）
 const TIMELINE = [['P02', '訂艙'], ['P06', '進櫃'], ['P10', '疊櫃'], ['P11', '拖走']];
+const BL_RULE = 'Q06';   // 提單：提供提單作法給船公司
 
 const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
@@ -181,7 +182,13 @@ const rulesFor = c => DATA.rules.filter(r => !r.types || !r.types.length || r.ty
 const myName = () => DATA.me.alias || DATA.me.name;
 const isMe = slot => !!slot && [DATA.me.name, DATA.me.alias, DATA.me.role, DATA.me.dept].includes(slot);
 const signedByMe = v => String(v || '').indexOf(myName() + ' ') === 0;
-function ms(c) { let m = -1; TIMELINE.forEach(([id], i) => { const r = ruleBy(id); if (r && done(r, recR(c, r))) m = i; }); return m; }
+function ms(c) { let m = -1; TIMELINE.forEach(([id], i) => { const r = ruleBy(id); if (r && done(r, recR(c, r))) m = i; });
+  // 後面三格：結關（過了結關時間；沒有結關日就跳過）→ ETD（過了 ETD）→ 提單（Q06 提供提單作法給船公司 完成）
+  const n = TIMELINE.length, ct = cutMs(c), et = etdT(c), rb = ruleBy(BL_RULE);
+  if (m === n - 1 && (ct === null || now() >= ct)) m = n;
+  if (m === n && et !== null && today0() >= et) m = n + 1;
+  if (m === n + 1 && rb && done(rb, recR(c, rb))) m = n + 2;
+  return m; }
 function warns(c) { const w = []; rulesFor(c).forEach(r => { if (!r.warn) return; const s = st(r, c); if (s !== 'over' && s !== 'soon') return; const x = recR(c, r); const miss = who(r, x).filter(n => !x.signs[n]).join('、'); w.push([s === 'over' ? 'r' : 'a', r.title + (s === 'over' ? ' 已逾期' : ' 快到期') + '（期限 ' + fd(dline(r, c)) + '）' + (miss ? '・' + miss : ''), dline(r, c)]); });
   // 結關警示：結關前 CUT_WARN_DAYS 天還沒定拖走；或拖走排在結關之後
   const ct = cutMs(c), rt = ruleBy('P11');
@@ -197,7 +204,7 @@ function ring(c, sz) { const e = etdT(c); if (e === null) return ''; const L = l
 function box(p) { const w = Math.round(112 * Math.min(1, p)); let l = ''; for (let x = 12; x < 116; x += 8) l += '<line x1="' + x + '" y1="6" x2="' + x + '" y2="44" stroke="var(--line)" stroke-width="0.8"/>';
   return '<svg viewBox="0 0 124 50" width="100%" aria-hidden="true"><rect x="4" y="4" width="116" height="42" rx="3" fill="var(--soft)"/><rect x="6" y="6" width="' + w + '" height="38" fill="var(--prod)"/>' + l + '<rect x="4" y="4" width="116" height="42" rx="3" fill="none" stroke="var(--mut)" stroke-width="1.5"/><line x1="112" y1="8" x2="112" y2="42" stroke="var(--mut)"/><text x="62" y="30" text-anchor="middle" class="nm" style="font-size:12px;font-weight:800;fill:var(--ink)">' + Math.round(p * 100) + '%</text></svg>'; }
 const bar = (lb, v, c) => '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mut)"><span>' + lb + '</span><span class="nm">' + v[0] + ' / ' + v[1] + '</span></div><div class="mb"><i style="width:' + (v[1] ? Math.round(v[0] / v[1] * 100) : 0) + '%;background:' + c + '"></i></div>';
-function tl(m) { const names = TIMELINE.map(t => t[1]).concat(['ETD']); return '<div style="display:flex;margin-top:6px">' + names.map((s, i) => '<div style="flex:1;text-align:center;font-size:11px;color:' + (i <= m + 1 ? 'var(--ink)' : 'var(--mut)') + '"><div style="width:10px;height:10px;border-radius:50%;margin:0 auto 3px;' + (i <= m ? 'background:var(--ink)' : i === m + 1 ? 'background:var(--yel);border:2px solid var(--yelink)' : 'border:1.5px solid var(--line)') + '"></div>' + s + '</div>').join('') + '</div>'; }
+function tl(m, c) { const names = TIMELINE.map(t => t[1]).concat(['結關' + (c && c.cutoff ? '<div style="font-size:10px">' + esc(cutTxt(c).split(' ')[0]) + '</div>' : ''), 'ETD' + (c && etdT(c) !== null ? '<div style="font-size:10px">' + fd(etdT(c)) + '</div>' : ''), '提單']); return '<div style="display:flex;margin-top:6px">' + names.map((s, i) => '<div style="flex:1;text-align:center;font-size:11px;color:' + (i <= m + 1 ? 'var(--ink)' : 'var(--mut)') + '"><div style="width:10px;height:10px;border-radius:50%;margin:0 auto 3px;' + (i <= m ? 'background:var(--ink)' : i === m + 1 ? 'background:var(--yel);border:2px solid var(--yelink)' : 'border:1.5px solid var(--line)') + '"></div>' + s + '</div>').join('') + '</div>'; }
 function key(c) { const rows = rulesFor(c).filter(r => r.main); if (!rows.length) return '';
   return '<div class="ki">' + rows.map(r => { const s = st(r, c), x = recR(c, r), dn = done(r, x); let v, t;
     if (r.auto) { v = dn ? '已收到' : '未收到'; t = dn && x.files && x.files[0] ? '<a href="' + esc(x.files[0].url) + '" target="_blank" class="sm" style="font-size:12px" onclick="event.stopPropagation()">開啟</a>' : ''; }
@@ -242,7 +249,7 @@ function ov() {
   return tabsHtml + '<div class="slab"><div><div style="font-size:13px;font-weight:700">下一櫃出貨・' + esc(cat) + '</div><div style="font-size:20px;font-weight:800">' + esc(next.code + ' ' + next.port) + '・ETD 倒數</div></div><div id="big" class="nm clk" data-id="' + esc(next.id) + '"></div></div>' +
     w.map(x => '<div class="wn ' + x[0] + '" data-go="' + esc(x[1].id) + '" style="cursor:pointer"><span>⚠</span><span><b>' + esc(x[1].code + ' ' + x[1].port) + '</b>・' + esc(x[2]) + '</span></div>').join('') +
     '<div class="grid">' + list.map(c => { const od = warns(c).some(x => x[0] === 'r');
-      return '<div class="cd' + (od ? ' od' : '') + '" data-go="' + esc(c.id) + '"><div style="display:flex;justify-content:space-between;gap:8px"><div><div style="font-size:18px;font-weight:800">' + esc(c.code + ' ' + c.port) + (od ? ' <span style="color:var(--bad)">⚠</span>' : '') + '</div><div class="mt">' + esc([c.po ? 'P/O ' + c.po : '', etdT(c) !== null ? 'ETD ' + fd(etdT(c)) : '', c.cutoff ? '結關 ' + cutTxt(c) : ''].filter(Boolean).join('・')) + '</div></div>' + ring(c, 56) + '</div><div style="margin:6px 0">' + box(pq(c)) + '</div>' + bar('前置', cnt(c, 'pre'), 'var(--pre)') + bar('生產', pc(c), 'var(--prod)') + bar('後置', cnt(c, 'post'), 'var(--post)') + tl(ms(c)) + key(c) + '</div>'; }).join('') + '</div>';
+      return '<div class="cd' + (od ? ' od' : '') + '" data-go="' + esc(c.id) + '"><div style="display:flex;justify-content:space-between;gap:8px"><div><div style="font-size:18px;font-weight:800">' + esc(c.code + ' ' + c.port) + (od ? ' <span style="color:var(--bad)">⚠</span>' : '') + '</div><div class="mt">' + esc([c.po ? 'P/O ' + c.po : '', etdT(c) !== null ? 'ETD ' + fd(etdT(c)) : '', c.cutoff ? '結關 ' + cutTxt(c) : ''].filter(Boolean).join('・')) + '</div></div>' + ring(c, 56) + '</div><div style="margin:6px 0">' + box(pq(c)) + '</div>' + bar('前置', cnt(c, 'pre'), 'var(--pre)') + bar('生產', pc(c), 'var(--prod)') + bar('後置', cnt(c, 'post'), 'var(--post)') + tl(ms(c), c) + key(c) + '</div>'; }).join('') + '</div>';
 }
 function chips(r, x) { if (r.auto) return '<span class="chip ok">🤖 系統</span>'; const W = who(r, x), two = W.length > 1;
   return W.map(k => x.signs[k] ? '<span class="chip ok">✓ ' + (String(x.signs[k]).indexOf(k + ' ') === 0 ? '' : esc(k) + ' ') + esc(x.signs[k]) + '</span>' : '<span class="chip' + (two ? ' wt' : '') + '">' + esc(k) + (two ? ' 待確認' : '') + '</span>').join(''); }
@@ -291,7 +298,7 @@ function det() {
   if (tab === 'prod') body = c.prod.length ? '<div class="mt" style="padding:8px 0">生產數量預設等於出貨數量，對就按確認，不對再改。</div>' + c.prod.slice().sort((a, b) => !!a.by - !!b.by).map(p => prow(c, p)).join('') : '<p class="empty">還沒有品項</p>';
   else body = rulesFor(c).filter(r => r.stage === tab).map(r => row(c, r)).join('');
   return (tg ? '' : '<button class="sm" data-back style="margin-bottom:10px">← ' + esc(c.type) + '</button>') +
-    '<div class="hd"><div><div style="font-size:22px;font-weight:800">' + esc(c.code + ' ' + c.port) + '</div><div class="mt">' + esc([c.type, c.po ? 'P/O ' + c.po : '', 'ETD ' + c.etd, c.cutoff ? '結關 ' + cutTxt(c) : ''].filter(Boolean).join('・')) + '</div><div id="cdt" class="nm" style="font-size:15px;font-weight:700;margin-top:4px" data-id="' + esc(c.id) + '"></div>' + tl(ms(c)) + '</div><div style="display:flex;gap:8px;align-items:center">' + ring(c, 60) + '<div style="flex:1">' + box(pq(c)) + '</div></div></div>' +
+    '<div class="hd"><div><div style="font-size:22px;font-weight:800">' + esc(c.code + ' ' + c.port) + '</div><div class="mt">' + esc([c.type, c.po ? 'P/O ' + c.po : '', 'ETD ' + c.etd, c.cutoff ? '結關 ' + cutTxt(c) : ''].filter(Boolean).join('・')) + '</div><div id="cdt" class="nm" style="font-size:15px;font-weight:700;margin-top:4px" data-id="' + esc(c.id) + '"></div>' + tl(ms(c), c) + '</div><div style="display:flex;gap:8px;align-items:center">' + ring(c, 60) + '<div style="flex:1">' + box(pq(c)) + '</div></div></div>' +
     warns(c).map(x => '<div class="wn ' + x[0] + '" style="margin-top:8px"><span>⚠</span><span>' + esc(x[1]) + '</span></div>').join('') + key(c) +
     '<div class="tabs"><button class="tb' + (tab === 'pre' ? ' on' : '') + '" data-tab="pre">前置 ' + P.join('/') + '</button><button class="tb' + (tab === 'prod' ? ' on' : '') + '" data-tab="prod">生產 ' + Q.join('/') + '</button><button class="tb' + (tab === 'post' ? ' on' : '') + '" data-tab="post">後置 ' + R.join('/') + '</button></div>' + body;
 }
