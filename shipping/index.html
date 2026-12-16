@@ -303,6 +303,9 @@ function unloadSummary(c, k) { const b = c.inb || {}; return (b.origin || '') + 
 function inbEx(c, r, x, dn, can) {
   const b = c.inb || {}, u = ui(c), opts = DATA.inbound || { haulers: {}, unload: { fees: [] }, handlers: [] };
   const inp = (k, v, ph, w) => '<input data-inbin="' + k + '" value="' + esc(v) + '" placeholder="' + esc(ph || '') + '" style="width:' + (w || '100%') + ';min-height:36px">';
+  const lnk = (u, t) => u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener"><button class="sm">' + t + '</button></a>' : '';
+  if (r.id === 'I01') return { html: (b.tax ? '<div class="mt" style="margin-top:4px">' + esc(b.tax) + '</div>' : '') + ((b.pdf || b.tq) ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' + lnk(b.pdf, '📄 報單 PDF') + lnk(b.tq, '📊 天旗報單總表') + '</div>' : '') };
+  if (r.id === 'I03') return { html: (b.ready ? '<div class="mt" style="margin-top:4px">可領貨 ' + esc(b.ready) + (b.arrived ? '・實際到貨 ' + esc(b.arrived) : '') + '</div>' : '') + (b.tq ? '<div style="margin-top:4px">' + lnk(b.tq, '📊 天旗報單總表') + '</div>' : '') };
   if (r.id === 'I02') {
     if (dn && !u.edit) return { html: b.tab ? '<div class="mt" style="margin-top:4px">分頁 ' + esc(b.tab) + '</div>' + (can ? '<button class="sm" data-inb="edit">✏️ 改摘要</button>' : '') : (can ? '<button class="sm" data-inb="edit">✏️ 改摘要</button>' : '') };
     if (!can) return { html: '' };
