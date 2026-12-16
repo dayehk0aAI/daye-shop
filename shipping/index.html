@@ -92,7 +92,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 const API_URL = 'https://script.google.com/macros/s/AKfycbw0YHTixD2CkhtNUCANCQG8xDdsouIrmrqaPQ1WVNygXUiu8FKEm5U5RHUoD5FRIRclUw/exec';
 // 時間軸用的待辦代號（對應「待辦規則」）
 const TIMELINE = [['P02', '訂艙'], ['P06', '進櫃'], ['P10', '疊櫃'], ['P11', '拖走']];
-const BL_RULE = 'Q06';   // 提單：提供提單作法給船公司
+const BL_RULE = 'Q09';   // 提單：待辦規則的「提供提單」
 
 const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
@@ -183,7 +183,7 @@ const myName = () => DATA.me.alias || DATA.me.name;
 const isMe = slot => !!slot && [DATA.me.name, DATA.me.alias, DATA.me.role, DATA.me.dept].includes(slot);
 const signedByMe = v => String(v || '').indexOf(myName() + ' ') === 0;
 function ms(c) { let m = -1; TIMELINE.forEach(([id], i) => { const r = ruleBy(id); if (r && done(r, recR(c, r))) m = i; });
-  // 後面三格：結關（過了結關時間；沒有結關日就跳過）→ ETD（過了 ETD）→ 提單（Q06 提供提單作法給船公司 完成）
+  // 後面三格：結關（過了結關時間；沒有結關日就跳過）→ ETD（過了 ETD）→ 提單（Q09 提供提單 完成）
   const n = TIMELINE.length, ct = cutMs(c), et = etdT(c), rb = ruleBy(BL_RULE);
   if (m === n - 1 && (ct === null || now() >= ct)) m = n;
   if (m === n && et !== null && today0() >= et) m = n + 1;
