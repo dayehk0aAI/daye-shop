@@ -183,9 +183,9 @@ const myName = () => DATA.me.alias || DATA.me.name;
 const isMe = slot => !!slot && [DATA.me.name, DATA.me.alias, DATA.me.role, DATA.me.dept].includes(slot);
 const signedByMe = v => String(v || '').indexOf(myName() + ' ') === 0;
 function ms(c) { let m = -1; TIMELINE.forEach(([id], i) => { const r = ruleBy(id); if (r && done(r, recR(c, r))) m = i; });
-  // 後面三格：結關（過了結關時間；沒有結關日就跳過）→ ETD（過了 ETD）→ 提單（Q09 提供提單 完成）
+  // 後面三格：結關（過了結關時間）→ ETD（過了 ETD）→ 提單（Q09 提供提單 完成）
   const n = TIMELINE.length, ct = cutMs(c), et = etdT(c), rb = ruleBy(BL_RULE);
-  if (m === n - 1 && (ct === null || now() >= ct)) m = n;
+  if (m === n - 1 && (ct !== null ? now() >= ct : et !== null && today0() >= et)) m = n;   // 沒有結關日：等過了 ETD 才算
   if (m === n && et !== null && today0() >= et) m = n + 1;
   if (m === n + 1 && rb && done(rb, recR(c, rb))) m = n + 2;
   return m; }
