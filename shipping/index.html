@@ -27,6 +27,10 @@ button:active{transform:scale(.98)}
 input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:38px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
 .top h1{font-size:22px;margin:0;font-weight:800}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.seg button{flex:1;border:0;border-radius:0;background:var(--bg);color:var(--mut);font-weight:700;min-height:42px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:var(--bg)}
 .mt{font-size:12px;color:var(--mut)}
 .slab{background:var(--yel);color:var(--yelink);border-radius:12px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .slab .clk{font-size:clamp(28px,7vw,40px);font-weight:800;line-height:1}
@@ -82,7 +86,8 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>出貨面板</h1><div style="display:flex;gap:8px;align-items:center"><span id="who" class="mt"></span><button class="sm" id="desk" hidden>💻 電腦版</button><button class="sm" id="reload" aria-label="重新整理">↻</button></div></div>
+  <div class="top"><h1 id="ttl">出貨面板</h1><div style="display:flex;gap:8px;align-items:center"><span id="who" class="mt"></span><button class="sm" id="desk" hidden>💻 電腦版</button><button class="sm" id="reload" aria-label="重新整理">↻</button></div></div>
+  <div id="seg" class="seg" hidden><button data-panel="out">出貨面板</button><button data-panel="in">進貨面板</button></div>
   <main id="app"><p class="empty"><span class="spin"></span> 載入中…</p></main>
 </div>
 <div id="toast" class="toast" hidden></div>
@@ -119,12 +124,16 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2, '0');
 let DATA = null, view = 'home', cur = '', tab = 'pre', offset = 0, busy = 0, cat = '';
+let panel = (() => { try { return localStorage.getItem('ship-panel') === 'in' ? 'in' : 'out'; } catch (e) { return 'out'; } })();
+const hasIn = () => !!DATA && (DATA.types || []).includes(INB) && (!DATA.liveTypes || DATA.liveTypes.includes(INB));
+const inPanel = () => panel === 'in' && hasIn();
+const backView = c => (c && isIn(c) && inPanel()) ? 'home' : 'cat';
 
 if (tg) {
   tg.ready(); tg.expand();
   document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light';
   tg.onEvent('themeChanged', () => { document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light'; });
-  tg.BackButton.onClick(() => { view = view === 'eq' ? 'cat' : 'home'; render(); });
+  tg.BackButton.onClick(() => { view = view === 'eq' ? backView(C(cur)) : 'home'; render(); });
 }
 const haptic = t => { try { tg && tg.HapticFeedback.notificationOccurred(t || 'success'); } catch (e) {} };
 
@@ -146,7 +155,7 @@ async function load(silent) {
     $('#who').textContent = (j.me.alias || j.me.name) + (j.me.role ? '・' + j.me.role : '') + (j.me.admin ? '（主管）' : '');
     if (!silent && tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param && !cur) {
       const sp = tg.initDataUnsafe.start_param;
-      const hit = DATA.containers.find(c => c.id === sp); if (hit) { cur = sp; cat = hit.type; view = 'eq'; }
+      const hit = DATA.containers.find(c => c.id === sp); if (hit) { cur = sp; cat = hit.type; panel = isIn(hit) ? 'in' : 'out'; view = 'eq'; }
     }
     render();
   } catch (e) {
@@ -222,13 +231,14 @@ function key(c) { const rows = rulesFor(c).filter(r => r.main); if (!rows.length
 // ===== 畫面 =====
 /** 第一頁：重要通知＋三個分類大格子（不放明細） */
 function home() {
-  const types = DATA.types && DATA.types.length ? DATA.types : ['雜項'];
+  const inP = inPanel();
+  const types = (DATA.types && DATA.types.length ? DATA.types : ['雜項']).filter(t => t !== INB);
   const notes = [];
-  DATA.containers.forEach(c => warns(c).forEach(x => notes.push({ lv: x[0], c: c, t: x[1], d: x[2] })));
+  DATA.containers.filter(c => isIn(c) === inP).forEach(c => warns(c).forEach(x => notes.push({ lv: x[0], c: c, t: x[1], d: x[2] })));
   notes.sort((a, b) => (a.lv === b.lv ? a.d - b.d : a.lv === 'r' ? -1 : 1));
   const nr = notes.filter(n => n.lv === 'r').length;
   const noteHtml = '<div class="note"><h2><span>📢 重要通知</span>' + (notes.length ? '<span class="badge ' + (nr ? 'r' : 'a') + '">' + (nr ? nr + ' 項逾期' : notes.length + ' 項快到期') + '</span>' : '') + '</h2>' +
-    (notes.length ? notes.slice(0, 8).map(n => '<div class="nrow" data-go="' + esc(n.c.id) + '"><span class="badge ' + n.lv + '">' + (n.lv === 'r' ? '逾期' : '快到期') + '</span><span><b>' + esc(n.c.type + '・' + n.c.code + ' ' + n.c.port) + '</b>　' + esc(n.t) + '</span><span class="mt">›</span></div>').join('') + (notes.length > 8 ? '<div class="mt" style="padding:6px 0 10px">還有 ' + (notes.length - 8) + ' 項，點進分類看</div>' : '')
+    (notes.length ? notes.slice(0, 8).map(n => '<div class="nrow" data-go="' + esc(n.c.id) + '"><span class="badge ' + n.lv + '">' + (n.lv === 'r' ? '逾期' : '快到期') + '</span><span><b>' + esc((inP ? '' : n.c.type + '・') + n.c.code + ' ' + n.c.port) + '</b>　' + esc(n.t) + '</span><span class="mt">›</span></div>').join('') + (notes.length > 8 ? '<div class="mt" style="padding:6px 0 10px">還有 ' + (notes.length - 8) + ' 項，' + (inP ? '看下面的批次' : '點進分類看') + '</div>' : '')
       : '<div class="mt" style="padding:4px 0 12px">目前沒有逾期或快到期的事項 👍</div>') + '</div>';
   const tiles = types.map(t => {
     const list = DATA.containers.filter(c => c.type === t);
@@ -241,17 +251,19 @@ function home() {
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (r ? '<span class="badge r">⚠ ' + r + ' 逾期</span>' : '') + (a ? '<span class="badge a">' + a + ' 快到期</span>' : '') + (!r && !a ? '<span class="badge g">✓ 正常</span>' : '') + '</div>' +
       '<div class="mt" style="font-size:13px">' + (next ? (t === INB ? '下一批 ' : '下一櫃 ') + esc(next.code + ' ' + next.port) + '・' + (t === INB ? '可領 ' : 'ETD ') + fd(etdT(next)) + '（' + Math.ceil((etdT(next) - today0()) / D) + ' 天）' : (t === INB ? '沒有待領的貨' : '沒有待出貨的櫃')) + '</div></div>';
   }).join('');
+  if (inP) return noteHtml + ov(true);
   return noteHtml + '<div class="tiles">' + tiles + '</div>';
 }
 
-function ov() {
+function ov(embed) {
   const types = DATA.types && DATA.types.length ? DATA.types : ['雜項'];
+  if (embed) cat = INB;
   if (!types.includes(cat)) cat = types[0];
-  const tabsHtml = (tg ? '' : '<button class="sm" data-home style="margin-bottom:10px">← 出貨面板</button>') + '<div style="font-size:22px;font-weight:800;margin-bottom:10px">' + esc(cat) + '</div>';
+  const tabsHtml = embed ? '' : (tg ? '' : '<button class="sm" data-home style="margin-bottom:10px">← 出貨面板</button>') + '<div style="font-size:22px;font-weight:800;margin-bottom:10px">' + esc(cat) + '</div>';
   const list = DATA.containers.filter(c => c.type === cat);
   if (!list.length) return tabsHtml + '<p class="empty">' + (DATA.liveTypes && !DATA.liveTypes.includes(cat) ? esc(cat) + ' 還沒上線，規則準備好後會接上。' : (cat === INB ? '目前沒有進行中的進貨。天旗報單進來會自動出現。' : '目前沒有進行中的櫃。訂單填好後會自動出現。')) + '</p>';
   const next = list.find(c => etdT(c) !== null && etdT(c) >= today0()) || list[0];
-  let w = []; list.forEach(c => warns(c).forEach(x => w.push([x[0], c, x[1]]))); w.sort((a, b) => a[0] < b[0] ? 1 : -1);
+  let w = []; if (!embed) list.forEach(c => warns(c).forEach(x => w.push([x[0], c, x[1]]))); w.sort((a, b) => a[0] < b[0] ? 1 : -1);
   return tabsHtml + '<div class="slab"><div><div style="font-size:13px;font-weight:700">' + (cat === INB ? '下一批進貨' : '下一櫃出貨・' + esc(cat)) + '</div><div style="font-size:20px;font-weight:800">' + esc(next.code + ' ' + next.port) + '・' + dWord(next) + ' 倒數</div></div><div id="big" class="nm clk" data-id="' + esc(next.id) + '"></div></div>' +
     w.map(x => '<div class="wn ' + x[0] + '" data-go="' + esc(x[1].id) + '" style="cursor:pointer"><span>⚠</span><span><b>' + esc(x[1].code + ' ' + x[1].port) + '</b>・' + esc(x[2]) + '</span></div>').join('') +
     '<div class="grid">' + list.map(c => { const od = warns(c).some(x => x[0] === 'r');
@@ -411,14 +423,17 @@ function det() {
   let body;
   if (tab === 'prod') body = c.prod.length ? '<div class="mt" style="padding:8px 0">生產數量預設等於出貨數量，對就按確認，不對再改。</div>' + c.prod.slice().sort((a, b) => !!a.by - !!b.by).map(p => prow(c, p)).join('') : '<p class="empty">還沒有品項</p>';
   else body = rulesFor(c).filter(r => r.stage === tab).map(r => row(c, r)).join('');
-  return (tg ? '' : '<button class="sm" data-back style="margin-bottom:10px">← ' + esc(c.type) + '</button>') +
+  return (tg ? '' : '<button class="sm" data-back style="margin-bottom:10px">← ' + esc(backView(c) === 'home' ? '進貨面板' : c.type) + '</button>') +
     '<div class="hd"><div><div style="font-size:22px;font-weight:800">' + esc(c.code + ' ' + c.port) + '</div><div class="mt">' + esc((isIn(c) ? [c.inb && c.inb.kind, c.inb && c.inb.company, '報單 ' + c.po, etdT(c) !== null ? '可領 ' + fd(etdT(c)) : '', c.inb && c.inb.arrived ? '到貨 ' + c.inb.arrived : ''] : [c.type, c.po ? 'P/O ' + c.po : '', 'ETD ' + c.etd, c.cutoff ? '結關 ' + cutTxt(c) : '']).filter(Boolean).join('・')) + (isIn(c) && c.inb && c.inb.summary ? '<br>' + esc(c.inb.summary) : '') + '</div><div id="cdt" class="nm" style="font-size:15px;font-weight:700;margin-top:4px" data-id="' + esc(c.id) + '"></div>' + tl(ms(c), c) + '</div><div style="display:flex;gap:8px;align-items:center">' + ring(c, 60) + (isIn(c) ? '' : '<div style="flex:1">' + box(pq(c)) + '</div>') + '</div></div>' +
     warns(c).map(x => '<div class="wn ' + x[0] + '" style="margin-top:8px"><span>⚠</span><span>' + esc(x[1]) + '</span></div>').join('') + key(c) +
     '<div class="tabs"><button class="tb' + (tab === 'pre' ? ' on' : '') + '" data-tab="pre">' + (isIn(c) ? '到貨前 ' : '前置 ') + P.join('/') + '</button>' + (isIn(c) ? '' : '<button class="tb' + (tab === 'prod' ? ' on' : '') + '" data-tab="prod">生產 ' + Q.join('/') + '</button>') + '<button class="tb' + (tab === 'post' ? ' on' : '') + '" data-tab="post">' + (isIn(c) ? '到貨後 ' : '後置 ') + R.join('/') + '</button></div>' + body;
 }
 function render() {
   if (!DATA) return;
-  const y = window.scrollY;
+  const y = window.scrollY, ip = inPanel(), nm = ip ? '進貨面板' : '出貨面板';
+  $('#seg').hidden = !hasIn();
+  $('#seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.panel === (ip ? 'in' : 'out')));
+  $('#ttl').textContent = nm; document.title = nm;
   $('#app').innerHTML = view === 'eq' ? det() : view === 'cat' ? ov() : home();
   if (tg) view === 'home' ? tg.BackButton.hide() : tg.BackButton.show();
   tick(); window.scrollTo(0, y);
@@ -453,10 +468,11 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button,[data-go],[data-cat]'); if (!t) return;
   if (t.id === 'reload') { load(); return; }
   if (t.id === 'desk') { api('desktopLink').then(() => toast('已私訊你電腦版連結，到電腦的 Telegram 點開')).catch(err => toast(err.message, true)); return; }
+  if (t.dataset.panel) { panel = t.dataset.panel; try { localStorage.setItem('ship-panel', panel); } catch (x) {} view = 'home'; cur = ''; render(); window.scrollTo(0, 0); return; }
   if ('home' in t.dataset) { view = 'home'; render(); window.scrollTo(0, 0); return; }
   if (t.dataset.cat) { cat = t.dataset.cat; view = 'cat'; render(); window.scrollTo(0, 0); return; }
-  if (t.dataset.go) { cur = t.dataset.go; const hit = C(cur); if (hit) cat = hit.type; view = 'eq'; tab = 'pre'; render(); window.scrollTo(0, 0); return; }
-  if ('back' in t.dataset) { view = 'cat'; render(); return; }
+  if (t.dataset.go) { cur = t.dataset.go; const hit = C(cur); if (hit) { cat = hit.type; if (isIn(hit) !== (panel === 'in')) panel = isIn(hit) ? 'in' : 'out'; } view = 'eq'; tab = 'pre'; render(); window.scrollTo(0, 0); return; }
+  if ('back' in t.dataset) { view = backView(C(cur)); render(); return; }
   if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
   const c = C(cur); if (!c) return;
   if (t.dataset.inb) { inbClick(c, t); return; }
