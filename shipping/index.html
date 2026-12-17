@@ -226,7 +226,8 @@ const rulesFor = c => DATA.rules.filter(r => !r.types || !r.types.length || r.ty
 // 負責欄位可以是姓名、工作項目或工作部門
 const myName = () => DATA.me.alias || DATA.me.name;
 /** 手機／平板（觸控）用系統相機；電腦用鏡頭 */
-const TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+// 手機、平板用系統相機（capture）；電腦（含觸控筆電）用鏡頭畫面拍，因為電腦上的 capture 只會打開選檔
+const TOUCH = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 const isMe = slot => !!slot && [DATA.me.name, DATA.me.alias, DATA.me.role, DATA.me.dept].includes(slot);
 const signedByMe = v => String(v || '').indexOf(myName() + ' ') === 0;
 function ms(c) { if (isIn(c)) { let k = -1; INB_TL.forEach(([id], i) => { const r = ruleBy(id); if (r && done(r, recR(c, r))) k = i; }); return k; }
@@ -695,7 +696,7 @@ async function ckUpload(it, data) {
   catch (e) { toast(e.message, true); }
   finally { busy--; it.upl = 0; ckRender(); }
 }
-/** 通報：先把這一項存好，再發到進貨群組 */
+/** 通報：先把這一項存好，再發到不良品群組（照片直接顯示） */
 async function ckReport(it) {
   if (!it || it.rpt || it.res !== '不合格') return;
   if (!it.note) { toast('請先在備註寫不合格的原因，再按通報', true); return; }
@@ -706,7 +707,7 @@ async function ckReport(it) {
     if (Object.keys(CHK.pend).length) await ckFlush();
     while (CHK.saving) await new Promise(r => setTimeout(r, 200));
     await api('inbCheckReport', { cid: cid, k: it.k });
-    const o = ckItem(it.k); if (o) o.rpt = 2; toast('已通報到群組'); haptic('success');
+    const o = ckItem(it.k); if (o) o.rpt = 2; toast('已通報到不良品群組'); haptic('success');
   } catch (e) { const o = ckItem(it.k); if (o) o.rpt = 0; toast(e.message, true); haptic('error'); }
   finally { busy--; ckRender(); }
 }
