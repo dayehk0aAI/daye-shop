@@ -406,14 +406,22 @@ function inbEx(c, r, x, dn, can) {
     if (DATA.me.admin) {
       const sel = counterSel(c);
       h += '<div class="mt" style="margin-top:6px">' + (b.printFile ? '要換盤點人就重新選，再按一次產生' : '選盤點人（可以選好幾位）') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' +
-        (DATA.people || []).map(n => '<button class="sm' + (sel.includes(n) ? ' pri' : '') + '" data-inb="who" data-n="' + esc(n) + '">' + (sel.includes(n) ? '✓ ' : '') + esc(n) + '</button>').join('') + '</div>' +
+        (counterList(c) ? counterList(c).map(n => '<button class="sm' + (sel.includes(n) ? ' pri' : '') + '" data-inb="who" data-n="' + esc(n) + '">' + (sel.includes(n) ? '✓ ' : '') + esc(n) + '</button>').join('') : '<span class="mt"><span class="spin"></span> 讀在職名單…</span>') + '</div>' +
         '<div style="margin-top:6px"><button class="pri" data-inb="print">' + (u.busy === 'print' ? '<span class="spin"></span> 產生中…' : '🖨 ' + (b.printFile ? '重新產生盤點單' : '產生盤點單')) + '</button></div>';
     }
     return { html: h };
   }
   return { html: '' };
 }
-function counterSel(c) { const u = ui(c), b = c.inb || {}; return u.counters || (b.counter ? b.counter.split('、').filter(Boolean) : []); }
+// 盤點人名單：大葉新進的在職人員（生產主管以外的主管和總務不列），第一次用到才去讀
+let COUNTERS = null, countersLoading = false;
+function counterList(c) {
+  if (COUNTERS) return COUNTERS;
+  if (!countersLoading) { countersLoading = true;
+    api('inbPrintPeople', { cid: c.id }).then(j => { COUNTERS = j.people || []; }).catch(e => { toast('讀不到在職名單：' + e.message, true); COUNTERS = []; }).finally(() => { countersLoading = false; render(); }); }
+  return null;
+}
+function counterSel(c) { const u = ui(c), b = c.inb || {}; if (u.counters) return u.counters; const s = b.counter ? b.counter.split('、').filter(Boolean) : []; return COUNTERS ? s.filter(n => COUNTERS.includes(n)) : s; }
 function openUrl(url) { if (tg) tg.openLink(url); else window.open(url, '_blank'); }
 function inbVal(k) { const el = document.querySelector('[data-inbin="' + k + '"]'); return el ? el.value.trim() : ''; }
 function keepInputs(c) { const u = ui(c); ['summary', 'origin', 'psum', 'amt'].forEach(k => { const el = document.querySelector('[data-inbin="' + k + '"]'); if (el) u[k] = el.value; }); }
