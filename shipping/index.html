@@ -398,7 +398,7 @@ function inbEx(c, r, x, dn, can) {
     let h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="sm" data-inb="count">📊 打開點數表' + (b.countTab ? '（' + esc(b.countTab) + '）' : '') + '</button>' +
       (b.printFile ? '<button class="sm" data-inb="printOpen">📄 盤點單</button>' : '') + '</div>';
     if (b.counter) h += '<div class="mt" style="margin-top:4px">盤點人 ' + esc(b.counter) + '</div>';
-    if (DATA.me.admin && !dn) {
+    if (DATA.me.admin) {
       const sel = counterSel(c);
       h += '<div class="mt" style="margin-top:6px">' + (b.printFile ? '要換盤點人就重新選，再按一次產生' : '選盤點人（可以選好幾位）') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' +
         (DATA.people || []).map(n => '<button class="sm' + (sel.includes(n) ? ' pri' : '') + '" data-inb="who" data-n="' + esc(n) + '">' + (sel.includes(n) ? '✓ ' : '') + esc(n) + '</button>').join('') + '</div>' +
