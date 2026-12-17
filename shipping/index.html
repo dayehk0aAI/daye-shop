@@ -100,6 +100,8 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 .ckres{display:flex;gap:4px}.ckres button{min-height:34px;padding:2px 10px;font-size:13px;white-space:nowrap}
 .ckres button.ok{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:700}.ckres button.ng{background:var(--bad);color:#fff;border-color:var(--bad);font-weight:700}
 .ckrep{margin-top:4px;min-height:30px;font-size:13px;color:var(--bad);border-color:var(--bad);white-space:nowrap}.ckrep[disabled]{opacity:.7}
+.ckby{margin-top:4px;font-size:13px;font-weight:700}
+.ckcam{position:fixed;inset:0;z-index:99;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}.ckcam video{max-width:100%;max-height:78vh;border-radius:10px;background:#111}.ckcam div{display:flex;gap:10px}
 .ckph{display:inline-flex;align-items:center;gap:2px;font-size:13px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;white-space:nowrap}
 .cklb{display:none}
 @media(max-width:700px){
@@ -223,6 +225,8 @@ const ruleBy = id => DATA.rules.find(r => r.id === id);
 const rulesFor = c => DATA.rules.filter(r => !r.types || !r.types.length || r.types.includes(c.type));
 // 負責欄位可以是姓名、工作項目或工作部門
 const myName = () => DATA.me.alias || DATA.me.name;
+/** 手機／平板（觸控）用系統相機；電腦用鏡頭 */
+const TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const isMe = slot => !!slot && [DATA.me.name, DATA.me.alias, DATA.me.role, DATA.me.dept].includes(slot);
 const signedByMe = v => String(v || '').indexOf(myName() + ' ') === 0;
 function ms(c) { if (isIn(c)) { let k = -1; INB_TL.forEach(([id], i) => { const r = ruleBy(id); if (r && done(r, recR(c, r))) k = i; }); return k; }
@@ -617,12 +621,12 @@ function chkView() {
   h += '<table class="cktb"><thead><tr><th>編號</th><th>品名</th><th>中國品名</th><th>數量</th><th>件數</th><th>包裝</th><th style="width:90px">檢查數量</th><th>合格判定</th><th>照片</th><th style="width:22%">備註</th></tr></thead><tbody>' +
     list.map(it => '<tr class="' + (it.res === '合格' ? 'ok' : it.res === '不合格' ? 'ng' : '') + '">' +
       '<td class="nm"><span class="cklb">編號</span>' + esc(it.code || '—') + '</td>' +
-      '<td class="w"><b>' + esc(it.name || it.cn) + '</b>' + (it.by ? '<div class="mt">' + esc(it.by + ' ' + it.at) + '</div>' : '') + '</td>' +
+      '<td class="w"><b>' + esc(it.name || it.cn) + '</b></td>' +
       '<td class="w mt"><span class="cklb">中國品名</span>' + esc(it.name ? it.cn : '') + '</td>' +
       '<td class="nm"><span class="cklb">數量</span>' + esc(it.qty) + '</td><td class="nm"><span class="cklb">件數</span>' + esc(it.pkgs) + '</td><td><span class="cklb">包裝</span>' + esc(it.pack) + '</td>' +
       '<td><span class="cklb">檢查數量</span><input type="number" inputmode="decimal" min="0" data-ckq="' + it.k + '" value="' + esc(it.cq) + '" aria-label="檢查數量"' + dis + '></td>' +
-      '<td class="w"><div class="ckres"><button data-ckres="' + it.k + '" data-v="合格" class="' + (it.res === '合格' ? 'ok' : '') + '"' + dis + '>✓ 合格</button><button data-ckres="' + it.k + '" data-v="不合格" class="' + (it.res === '不合格' ? 'ng' : '') + '"' + dis + '>✕ 不合格</button></div>' + (it.res === '不合格' && can ? '<button class="sm ckrep" data-ckrep="' + it.k + '"' + (it.rpt ? ' disabled' : '') + '>' + (it.rpt === 1 ? '<span class="spin"></span>' : it.rpt ? '✓ 已通報' : '📢 通報') + '</button>' : '') + '</td>' +
-      '<td>' + (it.photos || []).map((u, i) => '<a href="' + esc(u) + '" target="_blank" class="mt">📷' + (i + 1) + '</a> ').join('') + (it.upl ? '<span class="spin"></span>' : '') + (can ? '<label class="ckph">📷 拍照<input type="file" accept="image/*" capture="environment" data-ckup="' + it.k + '" hidden></label>' : '') + '</td>' +
+      '<td class="w"><div class="ckres"><button data-ckres="' + it.k + '" data-v="合格" class="' + (it.res === '合格' ? 'ok' : '') + '"' + dis + '>✓ 合格</button><button data-ckres="' + it.k + '" data-v="不合格" class="' + (it.res === '不合格' ? 'ng' : '') + '"' + dis + '>✕ 不合格</button></div>' + (it.res && it.by ? '<div class="ckby">👤 ' + esc(it.by) + (it.at ? ' <span class="mt">' + esc(it.at) + '</span>' : '') + '</div>' : '') + (it.res === '不合格' && can ? '<button class="sm ckrep" data-ckrep="' + it.k + '"' + (it.rpt ? ' disabled' : '') + '>' + (it.rpt === 1 ? '<span class="spin"></span>' : it.rpt ? '✓ 已通報' : '📢 通報') + '</button>' : '') + '</td>' +
+      '<td>' + (it.photos || []).map((u, i) => '<a href="' + esc(u) + '" target="_blank" class="mt">📷' + (i + 1) + '</a> ').join('') + (it.upl ? '<span class="spin"></span>' : '') + (can ? (TOUCH ? '<label class="ckph">📷 拍照<input type="file" accept="image/*" capture="environment" data-ckup="' + it.k + '" hidden></label>' : '<button class="ckph" data-ckcam="' + it.k + '">📷 拍照</button>') + ' <label class="ckph">🖼 相片<input type="file" accept="image/*" data-ckup="' + it.k + '" hidden></label>' : '') + '</td>' +
       '<td class="w"><span class="cklb">備註</span><input data-ckn="' + it.k + '" value="' + esc(it.note) + '" placeholder="' + (it.res === '不合格' ? '寫不合格的原因' : '備註') + '"' + dis + '></td></tr>').join('') + '</tbody></table>';
   if (!list.length) h += '<p class="empty">' + (CHK.flt === 'ng' ? '沒有不合格的品項' : '全部檢查完了 👍') + '</p>';
   h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px">' +
@@ -648,8 +652,9 @@ document.addEventListener('focusout', () => { if (view === 'chk' && CHK && CHK.l
 function chkClick(t) {
   if ('ckback' in t.dataset) { view = 'eq'; render(); return true; }
   if (t.dataset.ckflt) { CHK.flt = t.dataset.ckflt; render(); return true; }
-  if (t.dataset.ckres) { const it = ckItem(t.dataset.ckres); if (!it || !CHK.can) return true; it.res = it.res === t.dataset.v ? '' : t.dataset.v; it.by = myName(); it.at = stamp(); haptic(it.res === '不合格' ? 'warning' : 'success');
+  if (t.dataset.ckres) { const it = ckItem(t.dataset.ckres); if (!it || !CHK.can) return true; it.res = it.res === t.dataset.v ? '' : t.dataset.v; it.by = it.res ? myName() : ''; it.at = it.res ? stamp() : ''; ckWho(); haptic(it.res === '不合格' ? 'warning' : 'success');
     const s = ckStat(); ckQueue(it); render(); if (s.d === s.n && it.res) toast('全部檢查完了，可以按「送出驗貨結果」'); return true; }
+  if (t.dataset.ckcam) { ckCamera(ckItem(t.dataset.ckcam)); return true; }
   if ('cksub' in t.dataset) { ckSubmit(); return true; }
   if (t.dataset.ckrep) { ckReport(ckItem(t.dataset.ckrep)); return true; }
   return false;
@@ -662,8 +667,31 @@ function chkChange(el) {
 async function ckPhoto(it, f) {
   if (!it) return; let o;
   try { o = await shrink(f); } catch (e) { toast(e.message, true); return; }
+  ckUpload(it, o.data);
+}
+/** 表頭的「檢查人」＝有按過合格／不合格的人 */
+function ckWho() { const n = CHK.items.map(x => x.res && x.by).filter((x, i, a) => x && a.indexOf(x) === i); CHK.info = Object.assign({}, CHK.info, { '檢查人': n.join('、') }); }
+/** 電腦：用鏡頭直接拍（手機用系統相機） */
+async function ckCamera(it) {
+  if (!it) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('這裡打不開相機，請按「相片」選照片', true); return; }
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
+  catch (e) { toast(e.name === 'NotAllowedError' ? '沒有允許使用相機，請在網址列允許，或按「相片」選照片' : '找不到相機，請按「相片」選照片', true); return; }
+  const ov = document.createElement('div'); ov.className = 'ckcam';
+  ov.innerHTML = '<video autoplay playsinline muted></video><div><button class="pri" data-shot>📷 拍下來</button><button class="sm" data-x>取消</button></div>';
+  document.body.appendChild(ov);
+  const v = ov.querySelector('video'); v.srcObject = st;
+  const close = () => { st.getTracks().forEach(x => x.stop()); ov.remove(); };
+  ov.querySelector('[data-x]').onclick = e => { e.stopPropagation(); close(); };
+  ov.querySelector('[data-shot]').onclick = e => { e.stopPropagation(); if (!v.videoWidth) return;
+    const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');
+    cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    const data = cv.toDataURL('image/jpeg', 0.82).split(',')[1]; close(); ckUpload(it, data); };
+}
+async function ckUpload(it, data) {
   const cid = CHK.cid; it.upl = 1; ckRender(); busy++;
-  try { const j = await api('inbCheckPhoto', { cid: cid, k: it.k, data: o.data }); it.photos = j.photos; if (!CHK.url) { const r = await api('inbCheckLoad', { cid: cid }); CHK.url = r.check.url; } toast('照片已存到 Drive'); haptic('success'); }
+  try { const j = await api('inbCheckPhoto', { cid: cid, k: it.k, data: data }); it.photos = j.photos; if (!CHK.url) { const r = await api('inbCheckLoad', { cid: cid }); CHK.url = r.check.url; } toast('照片已存到 Drive'); haptic('success'); }
   catch (e) { toast(e.message, true); }
   finally { busy--; it.upl = 0; ckRender(); }
 }
