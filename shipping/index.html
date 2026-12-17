@@ -394,9 +394,22 @@ function inbEx(c, r, x, dn, can) {
   }
   if (r.id === 'I08') { const k = String(b.check || '').split('/').map(Number), dn8 = k[0] || 0, n8 = k[1] || 0, ng8 = k[2] || 0;
     return { html: '<div style="display:flex;gap:10px;align-items:center;margin-top:6px">' + (n8 ? miniRing(dn8, n8, 34) : '') + '<button class="sm" data-inb="check">🔍 打開驗貨表' + (n8 ? '（' + dn8 + '/' + n8 + (ng8 ? '・不合格 ' + ng8 : '') + '）' : '') + '</button></div>' }; }
-  if (r.id === 'I07') return { html: '<div style="margin-top:6px"><button class="sm" data-inb="count">📊 打開點數表' + (b.countTab ? '（' + esc(b.countTab) + '）' : '') + '</button></div>' };
+  if (r.id === 'I07') {
+    let h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="sm" data-inb="count">📊 打開點數表' + (b.countTab ? '（' + esc(b.countTab) + '）' : '') + '</button>' +
+      (b.printFile ? '<button class="sm" data-inb="printOpen">📄 盤點單</button>' : '') + '</div>';
+    if (b.counter) h += '<div class="mt" style="margin-top:4px">盤點人 ' + esc(b.counter) + '</div>';
+    if (DATA.me.admin && !dn) {
+      const sel = counterSel(c);
+      h += '<div class="mt" style="margin-top:6px">' + (b.printFile ? '要換盤點人就重新選，再按一次產生' : '選盤點人（可以選好幾位）') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' +
+        (DATA.people || []).map(n => '<button class="sm' + (sel.includes(n) ? ' pri' : '') + '" data-inb="who" data-n="' + esc(n) + '">' + (sel.includes(n) ? '✓ ' : '') + esc(n) + '</button>').join('') + '</div>' +
+        '<div style="margin-top:6px"><button class="pri" data-inb="print">' + (u.busy === 'print' ? '<span class="spin"></span> 產生中…' : '🖨 ' + (b.printFile ? '重新產生盤點單' : '產生盤點單')) + '</button></div>';
+    }
+    return { html: h };
+  }
   return { html: '' };
 }
+function counterSel(c) { const u = ui(c), b = c.inb || {}; return u.counters || (b.counter ? b.counter.split('、').filter(Boolean) : []); }
+function openUrl(url) { if (tg) tg.openLink(url); else window.open(url, '_blank'); }
 function inbVal(k) { const el = document.querySelector('[data-inbin="' + k + '"]'); return el ? el.value.trim() : ''; }
 function keepInputs(c) { const u = ui(c); ['summary', 'origin', 'psum', 'amt'].forEach(k => { const el = document.querySelector('[data-inbin="' + k + '"]'); if (el) u[k] = el.value; }); }
 function copyText(t) {
@@ -434,6 +447,12 @@ async function inbClick(c, t) {
     u.busy = ''; if (j && j.dup) { u.dup = j.dup; render(); return; } if (j && j.container) { inbUI[c.id] = {}; boom('零用金已送出'); } render(); return; }
   if (a === 'noFee') { const j = await inbCall(c, 'inbNoFee', {}); if (j) inbUI[c.id] = {}; return; }
   if (a === 'check') { openCheck(c); return; }
+  if (a === 'who') { const n = t.dataset.n, s = counterSel(c); u.counters = s.includes(n) ? s.filter(x => x !== n) : s.concat([n]); render(); return; }
+  if (a === 'print') { const s = counterSel(c); if (!s.length) { toast('請先選盤點人', true); return; }
+    u.busy = 'print'; render();
+    const j = await inbCall(c, 'inbPrintMake', { people: s }); u.busy = '';
+    if (j && j.print) { delete u.counters; haptic('success'); openUrl(j.print.url); } render(); return; }
+  if (a === 'printOpen') { openUrl('https://drive.google.com/file/d/' + encodeURIComponent(c.inb.printFile) + '/view'); return; }
   if (a === 'count') { const j = await inbCall(c, 'inbCountTab', {}); if (j && j.count && j.count.url) { if (tg) tg.openLink(j.count.url); else window.open(j.count.url, '_blank'); if (!j.count.name) toast('找不到這批的分頁，打開整本試算表'); } return; }
 }
 function inbChange(c, el) {
