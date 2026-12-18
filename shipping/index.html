@@ -102,6 +102,8 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 .ckres button.ok{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:700}.ckres button.ng{background:var(--bad);color:#fff;border-color:var(--bad);font-weight:700}
 .ckrep{margin-top:4px;min-height:30px;font-size:13px;color:var(--bad);border-color:var(--bad);white-space:nowrap}.ckrep[disabled]{opacity:.7}
 .ckby{margin-top:4px;font-size:13px;font-weight:700}
+.ckx{border:0;background:none;color:#c62828;font-size:13px;font-weight:700;padding:2px 5px;margin:0 4px 0 1px;cursor:pointer;border-radius:6px;min-height:0}
+.ckx.ask{background:#c62828;color:#fff}
 .ckcam{position:fixed;inset:0;z-index:99;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}.ckcam video{max-width:100%;max-height:78vh;border-radius:10px;background:#111}.ckcam div{display:flex;gap:10px}
 .ckph{display:inline-flex;align-items:center;gap:2px;font-size:13px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;white-space:nowrap}
 .cklb{display:none}
@@ -638,7 +640,7 @@ function chkView() {
       '<td class="nm"><span class="cklb">數量</span>' + esc(it.qty) + '</td><td class="nm"><span class="cklb">件數</span>' + esc(it.pkgs) + '</td><td><span class="cklb">包裝</span>' + esc(it.pack) + '</td>' +
       '<td><span class="cklb">檢查數量</span><input type="number" inputmode="decimal" min="0" data-ckq="' + it.k + '" value="' + esc(it.cq) + '" aria-label="檢查數量"' + dis + '></td>' +
       '<td class="w"><div class="ckres"><button data-ckres="' + it.k + '" data-v="合格" class="' + (it.res === '合格' ? 'ok' : '') + '"' + dis + '>✓ 合格</button><button data-ckres="' + it.k + '" data-v="不合格" class="' + (it.res === '不合格' ? 'ng' : '') + '"' + dis + '>✕ 不合格</button></div>' + (it.res && it.by ? '<div class="ckby">👤 ' + esc(it.by) + (it.at ? ' <span class="mt">' + esc(it.at) + '</span>' : '') + '</div>' : '') + (it.res === '不合格' && can ? '<button class="sm ckrep" data-ckrep="' + it.k + '"' + (it.rpt ? ' disabled' : '') + '>' + (it.rpt === 1 ? '<span class="spin"></span>' : it.rpt ? '✓ 已通報' : '📢 通報') + '</button>' : '') + '</td>' +
-      '<td>' + (it.photos || []).map((u, i) => '<a href="' + esc(u) + '" target="_blank" class="mt">📷' + (i + 1) + '</a> ').join('') + (it.upl ? '<span class="spin"></span>' : '') + (can ? (TOUCH ? '<label class="ckph">📷 拍照<input type="file" accept="image/*" capture="environment" data-ckup="' + it.k + '" hidden></label>' : '<button class="ckph" data-ckcam="' + it.k + '">📷 拍照</button>') + ' <label class="ckph">🖼 相片<input type="file" accept="image/*" data-ckup="' + it.k + '" hidden></label>' : '') + '</td>' +
+      '<td>' + (it.photos || []).map((u, i) => '<a href="' + esc(u) + '" target="_blank" class="mt">📷' + (i + 1) + '</a>' + (can && !it.upl ? (CHK.delAsk === it.k + '|' + i ? '<button class="ckx ask" data-ckdel="' + it.k + '" data-i="' + i + '" aria-label="確定刪除照片' + (i + 1) + '">確定刪？</button>' : '<button class="ckx" data-ckdel="' + it.k + '" data-i="' + i + '" title="刪除這張照片" aria-label="刪除照片' + (i + 1) + '">✕</button>') : '') + ' ').join('') + (it.upl ? '<span class="spin"></span>' : '') + (can ? (TOUCH ? '<label class="ckph">📷 拍照<input type="file" accept="image/*" capture="environment" data-ckup="' + it.k + '" hidden></label>' : '<button class="ckph" data-ckcam="' + it.k + '">📷 拍照</button>') + ' <label class="ckph">🖼 相片<input type="file" accept="image/*" data-ckup="' + it.k + '" hidden></label>' : '') + '</td>' +
       '<td class="w"><span class="cklb">備註</span><input data-ckn="' + it.k + '" value="' + esc(it.note) + '" placeholder="' + (it.res === '不合格' ? '寫不合格的原因' : '備註') + '"' + dis + '></td></tr>').join('') + '</tbody></table>';
   h += '<p class="empty" id="ckmiss"' + (list.length ? ' hidden' : '') + '>' + (CHK.q ? '找不到像「' + esc(CHK.q) + '」的品名，換幾個字試試' : CHK.flt === 'ng' ? '沒有不合格的品項' : '全部檢查完了 👍') + '</p>';
   h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px">' +
@@ -704,6 +706,10 @@ function chkClick(t) {
   if (t.dataset.ckcam) { ckCamera(ckItem(t.dataset.ckcam)); return true; }
   if ('cksub' in t.dataset) { ckSubmit(); return true; }
   if (t.dataset.ckrep) { ckReport(ckItem(t.dataset.ckrep)); return true; }
+  if (t.dataset.ckdel) { const it = ckItem(t.dataset.ckdel), i = Number(t.dataset.i); if (!it || !CHK.can || it.upl) return true;
+    const key = it.k + '|' + i;
+    if (CHK.delAsk !== key) { CHK.delAsk = key; clearTimeout(CHK.delT); CHK.delT = setTimeout(() => { if (CHK && CHK.delAsk === key) { CHK.delAsk = ''; ckRender(); } }, 4000); render(); return true; }
+    CHK.delAsk = ''; ckDelPhoto(it, (it.photos || [])[i]); return true; }
   return false;
 }
 function chkChange(el) {
@@ -736,6 +742,13 @@ async function ckCamera(it) {
     const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');
     cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
     const data = cv.toDataURL('image/jpeg', 0.82).split(',')[1]; close(); ckUpload(it, data); };
+}
+/** 刪照片：按 ✕ 變「確定刪？」，再按一次才刪；檔案丟 Drive 垃圾桶，檢查表和不良紀錄的連結一起拿掉 */
+async function ckDelPhoto(it, u) {
+  if (!it || !u) return; const cid = CHK.cid; it.upl = 1; ckRender(); busy++;
+  try { const j = await api('inbCheckPhotoDel', { cid: cid, k: it.k, url: u }); it.photos = j.photos; toast(j.trashed ? '照片已刪除（在 Drive 垃圾桶 30 天內可救回）' : '照片已從檢查表拿掉'); haptic('success'); }
+  catch (e) { toast(e.message, true); }
+  finally { busy--; it.upl = 0; ckRender(); }
 }
 async function ckUpload(it, data) {
   const cid = CHK.cid; it.upl = 1; ckRender(); busy++;
