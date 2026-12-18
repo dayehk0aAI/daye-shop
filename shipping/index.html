@@ -102,6 +102,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 .ckres button.ok{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:700}.ckres button.ng{background:var(--bad);color:#fff;border-color:var(--bad);font-weight:700}
 .ckrep{margin-top:4px;min-height:30px;font-size:13px;color:var(--bad);border-color:var(--bad);white-space:nowrap}.ckrep[disabled]{opacity:.7}
 .ckby{margin-top:4px;font-size:13px;font-weight:700}
+.ckto{display:block;margin-top:4px;font-size:13px;min-height:30px;padding:2px 6px}
 .ckx{border:0;background:none;color:#c62828;font-size:13px;font-weight:700;padding:2px 5px;margin:0 4px 0 1px;cursor:pointer;border-radius:6px;min-height:0}
 .ckx.ask{background:#c62828;color:#fff}
 .ckcam{position:fixed;inset:0;z-index:99;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}.ckcam video{max-width:100%;max-height:78vh;border-radius:10px;background:#111}.ckcam div{display:flex;gap:10px}
@@ -635,7 +636,7 @@ function chkView() {
   h += '<table class="cktb"><thead><tr><th>編號</th><th>品名</th><th>中國品名</th><th>數量</th><th>件數</th><th>包裝</th><th style="width:90px">檢查數量</th><th>合格判定</th><th>照片</th><th style="width:22%">備註</th></tr></thead><tbody>' +
     rows.map(it => '<tr data-ckrow="' + esc(it.k) + '"' + (list.includes(it) ? '' : ' style="display:none"') + ' class="' + (it.res === '合格' ? 'ok' : it.res === '不合格' ? 'ng' : '') + '">' +
       '<td class="nm"><span class="cklb">編號</span>' + esc(it.code || '—') + '</td>' +
-      '<td class="w"><b>' + esc(it.name || it.cn) + '</b></td>' +
+      '<td class="w"><b>' + esc(it.name || it.cn) + '</b>' + ckTo(it, can) + '</td>' +
       '<td class="w mt"><span class="cklb">中國品名</span>' + esc(it.name ? it.cn : '') + '</td>' +
       '<td class="nm"><span class="cklb">數量</span>' + esc(it.qty) + '</td><td class="nm"><span class="cklb">件數</span>' + esc(it.pkgs) + '</td><td><span class="cklb">包裝</span>' + esc(it.pack) + '</td>' +
       '<td><span class="cklb">檢查數量</span><input type="number" inputmode="decimal" min="0" data-ckq="' + it.k + '" value="' + esc(it.cq) + '" aria-label="檢查數量"' + dis + '></td>' +
@@ -647,6 +648,26 @@ function chkView() {
     (can && !CHK.submitted ? '<button class="pri" data-cksub' + (s.d < s.n ? ' disabled style="opacity:.5"' : '') + '>' + (CHK.subbing ? '<span class="spin"></span>' : '送出驗貨結果') + '</button>' + (s.d < s.n ? '<span class="mt">還有 ' + (s.n - s.d) + ' 項沒填合格／不合格</span>' : '') : '') +
     (CHK.url ? '<a href="' + esc(CHK.url) + '" target="_blank" class="mt" style="margin-left:auto">打開 Google 檢查表 ↗</a>' : '') + '</div>';
   return h;
+}
+/** 交給誰：質檢照常檢查，這項（例如樣品）另外交給總務或葉凌伶，群組 tag 對方一次 */
+function ckTo(it, can) {
+  const opts = CHK.toOpts || [];
+  if (can && opts.length) return '<select class="ckto" data-ckto="' + it.k + '" aria-label="這項交給誰"><option value="">交給：—</option>' +
+    opts.concat(it.to && !opts.includes(it.to) ? [it.to] : []).map(o => '<option' + (it.to === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
+  return it.to ? '<div class="ckby">📦 已交給 ' + esc(it.to) + '</div>' : '';
+}
+function ckToKeep() { const m = Object.assign({}, CHK.toSent || {}, CHK.toPend || {}); Object.keys(m).forEach(k => { const o = ckItem(k); if (o) o.to = m[k]; }); }
+async function ckToFlush() {
+  if (!CHK || !CHK.toPend || !Object.keys(CHK.toPend).length) return;
+  if (CHK.toSent) { CHK.toT = setTimeout(ckToFlush, 500); return; }
+  const cid = CHK.cid, sent = CHK.toPend; CHK.toPend = {}; CHK.toSent = sent; busy++;
+  try { const j = await api('inbCheckTo', { cid: cid, items: Object.keys(sent).map(k => ({ k: Number(k), to: sent[k] })) });
+    if (CHK && CHK.cid === cid) { Object.keys(j.to || {}).forEach(k => { const o = ckItem(k); if (o && !(k in CHK.toPend)) o.to = j.to[k]; });
+      const who = Object.values(sent).filter((x, i, a) => x && a.indexOf(x) === i);
+      toast(who.length ? '已記下交給 ' + who.join('、') + '，群組會 tag 對方' : '已取消交給'); haptic('success'); } }
+  catch (e) { toast(e.message, true); haptic('error');
+    try { const r = await api('inbCheckLoad', { cid: cid }); if (CHK && CHK.cid === cid) (r.check.items || []).forEach(x => { const o = ckItem(x.k); if (o && !(String(x.k) in CHK.toPend)) o.to = x.to || ''; }); } catch (e2) {} }
+  finally { busy--; if (CHK && CHK.cid === cid) { CHK.toSent = null; ckRender(); } }
 }
 /** 照片／影片欄：影片連結後面帶 #video，顯示成 🎬 */
 const ckIsVid = u => /#video$/.test(String(u));
@@ -667,7 +688,7 @@ async function ckFlush() {
   const send = Object.values(CHK.pend).map(it => ({ k: it.k, cq: it.cq, res: it.res, note: it.note })); if (!send.length) return;
   const cid = CHK.cid; CHK.pend = {}; CHK.saving = true; ckRender(); busy++;
   try { const j = await api('inbCheckSave', { cid: cid, items: send });
-    if (CHK && CHK.cid === cid) { const keepK = Object.keys(CHK.pend); CHK.items = j.check.items.map(x => { const o = ckItem(x.k); return keepK.includes(String(x.k)) && o ? o : Object.assign(x, { upl: o && o.upl, rpt: o && x.res === '不合格' ? o.rpt : 0 }); }); CHK.info = j.check.info; CHK.url = j.check.url;
+    if (CHK && CHK.cid === cid) { const keepK = Object.keys(CHK.pend); CHK.items = j.check.items.map(x => { const o = ckItem(x.k); return keepK.includes(String(x.k)) && o ? o : Object.assign(x, { upl: o && o.upl, rpt: o && x.res === '不合格' ? o.rpt : 0 }); }); CHK.info = j.check.info; CHK.url = j.check.url; ckToKeep();
       const c = C(cid); if (c && c.inb) { const s = ckStat(); c.inb.check = s.d + '/' + s.n + '/' + s.ng; } } }
   catch (e) { toast(e.message, true); haptic('error'); send.forEach(x => { if (!CHK.pend[x.k]) CHK.pend[x.k] = ckItem(x.k); }); }
   finally { busy--; if (CHK) { CHK.saving = false; ckRender(); } }
@@ -728,6 +749,7 @@ function chkClick(t) {
 function chkChange(el) {
   if ('cks' in el.dataset) return true;
   if (el.dataset.ckq || el.dataset.ckn) { const it = ckItem(el.dataset.ckq || el.dataset.ckn); if (!it) return true; if (el.dataset.ckq) it.cq = el.value.trim(); else it.note = el.value.trim(); ckQueue(it); return true; }
+  if (el.dataset.ckto) { const it = ckItem(el.dataset.ckto); if (!it || !CHK.can) return true; it.to = el.value; (CHK.toPend = CHK.toPend || {})[it.k] = it.to; clearTimeout(CHK.toT); CHK.toT = setTimeout(ckToFlush, 1500); return true; }
   if (el.dataset.ckup && el.files[0]) { ckPhoto(ckItem(el.dataset.ckup), el.files[0]); return true; }
   return false;
 }
@@ -837,6 +859,7 @@ async function ckReport(it) {
 async function ckSubmit() {
   const s = ckStat(); if (s.d < s.n) { toast('還有 ' + (s.n - s.d) + ' 項沒填', true); return; }
   if (Object.keys(CHK.pend).length || CHK.saving) { clearTimeout(CHK.timer); await ckFlush(); }
+  if (CHK.toPend && Object.keys(CHK.toPend).length) { clearTimeout(CHK.toT); await ckToFlush(); }
   CHK.subbing = true; render(); busy++;
   try { const j = await api('inbCheckSubmit', { cid: CHK.cid }); const c = C(CHK.cid); if (c && j.container) Object.assign(c, j.container); CHK.submitted = true; CHK.can = !!DATA.me.admin; boom('驗貨完成'); if (j.msg) toast(j.msg); }
   catch (e) { toast(e.message, true); haptic('error'); }
