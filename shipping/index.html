@@ -108,6 +108,8 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 .ckcam{position:fixed;inset:0;z-index:99;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}.ckcam video{max-width:100%;max-height:78vh;border-radius:10px;background:#111}.ckcam div{display:flex;gap:10px}
 .ckph{display:inline-flex;align-items:center;gap:2px;font-size:13px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;white-space:nowrap}
 .cklb{display:none}
+.cnin{display:flex;gap:4px;align-items:center}.cnbx{display:flex;gap:4px;align-items:center;margin:2px 0}.cnbx input{max-width:110px}.cnbx input[data-cnbp]{max-width:76px}
+.cntb select{min-height:34px;font-size:15px;width:100%}.cnread{margin-top:6px;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;background:var(--bg)}
 @media(max-width:700px){
   .ckinfo{grid-template-columns:repeat(2,minmax(0,1fr))}.ckinfo div{border-left:0;border-top:1px solid var(--line)}
   .cktb thead{display:none}.cktb,.cktb tbody{display:block}
@@ -168,7 +170,7 @@ if (tg) {
   tg.ready(); tg.expand();
   document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light';
   tg.onEvent('themeChanged', () => { document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light'; });
-  tg.BackButton.onClick(() => { view = view === 'chk' ? 'eq' : view === 'eq' ? backView(C(cur)) : 'home'; render(); });
+  tg.BackButton.onClick(() => { view = view === 'chk' || view === 'cnt' ? 'eq' : view === 'eq' ? backView(C(cur)) : 'home'; render(); });
 }
 const haptic = t => { try { tg && tg.HapticFeedback.notificationOccurred(t || 'success'); } catch (e) {} };
 
@@ -405,7 +407,7 @@ function inbEx(c, r, x, dn, can) {
     return { html: '<div style="display:flex;gap:10px;align-items:center;margin-top:6px">' + (n8 ? miniRing(dn8, n8, 34) : '') + '<button class="sm" data-inb="check">🔍 打開驗貨表' + (n8 ? '（' + dn8 + '/' + n8 + (ng8 ? '・不合格 ' + ng8 : '') + '）' : '') + '</button></div>' }; }
   if (r.id === 'I07') {
     let h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="sm" data-inb="count">📊 打開點數表' + (b.countTab ? '（' + esc(b.countTab) + '）' : '') + '</button>' +
-      (b.printFile ? '<button class="sm" data-inb="printOpen">📄 盤點單</button>' : '') + '</div>';
+      (b.printFile ? '<button class="sm" data-inb="printOpen">📄 盤點單</button><button class="sm" data-inb="countE">📋 電子盤點單</button>' : '') + '</div>';
     if (b.counter) h += '<div class="mt" style="margin-top:4px">盤點人 ' + esc(b.counter) + '</div>';
     if (DATA.me.admin) {
       const sel = counterSel(c);
@@ -464,6 +466,7 @@ async function inbClick(c, t) {
     u.busy = ''; if (j && j.dup) { u.dup = j.dup; render(); return; } if (j && j.container) { inbUI[c.id] = {}; boom('零用金已送出'); } render(); return; }
   if (a === 'noFee') { const j = await inbCall(c, 'inbNoFee', {}); if (j) inbUI[c.id] = {}; return; }
   if (a === 'check') { openCheck(c); return; }
+  if (a === 'countE') { openCount(c); return; }
   if (a === 'who') { const n = t.dataset.n, s = counterSel(c); u.counters = s.includes(n) ? s.filter(x => x !== n) : s.concat([n]); render(); return; }
   if (a === 'print') { const s = counterSel(c); if (!s.length) { toast('請先選盤點人', true); return; }
     u.busy = 'print'; render();
@@ -502,7 +505,7 @@ function render() {
   $('#seg').hidden = !hasIn();
   $('#seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.panel === (ip ? 'in' : 'out')));
   $('#ttl').textContent = nm; document.title = nm;
-  $('#app').innerHTML = view === 'chk' ? chkView() : view === 'eq' ? det() : view === 'cat' ? ov() : home();
+  $('#app').innerHTML = view === 'chk' ? chkView() : view === 'cnt' ? cntView() : view === 'eq' ? det() : view === 'cat' ? ov() : home();
   if (tg) view === 'home' ? tg.BackButton.hide() : tg.BackButton.show();
   tick(); window.scrollTo(0, y);
 }
@@ -510,7 +513,7 @@ function tick() {
   ['#big', '#cdt'].forEach(s => { const el = $(s); if (!el) return; const c = C(el.dataset.id); if (c && etdT(c) !== null) el.textContent = (s === '#cdt' ? dWord(c) + ' 倒數 ' : '') + left(etdT(c) - now()).txt; });
 }
 setInterval(tick, 1000);
-setInterval(() => { if (!document.hidden && !busy && view !== 'chk' && !document.activeElement.matches('input,select') && !Object.values(inbUI).some(u => Object.keys(u).length)) load(true); }, 60000);
+setInterval(() => { if (!document.hidden && !busy && view !== 'chk' && view !== 'cnt' && !document.activeElement.matches('input,select') && !Object.values(inbUI).some(u => Object.keys(u).length)) load(true); }, 60000);
 
 // ===== 互動 =====
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, bad ? 5000 : 2600); }
@@ -543,6 +546,7 @@ document.addEventListener('click', e => {
   if ('back' in t.dataset) { view = backView(C(cur)); render(); return; }
   if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
   if (view === 'chk' && chkClick(t)) return;
+  if (view === 'cnt' && cntClick(t)) return;
   const c = C(cur); if (!c) return;
   if (t.dataset.inb) { inbClick(c, t); return; }
   if (t.dataset.ok) {
@@ -583,6 +587,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   const el = e.target;
   if (view === 'chk' && chkChange(el)) return;
+  if (view === 'cnt' && cntChange(el)) return;
   const c = C(cur); if (!c) return;
   if (el.dataset.inbsel) { inbChange(c, el); return; }
   if (el.dataset.asRule) { const r = ruleBy(el.dataset.asRule), x = rec(c, r); optimistic(c, () => { x.assign = el.value === r.w1 ? '' : el.value; }, 'assign', { cid: c.id, rid: r.id, name: el.value }, '已指派給 ' + el.value); return; }
@@ -864,6 +869,170 @@ async function ckSubmit() {
   try { const j = await api('inbCheckSubmit', { cid: CHK.cid }); const c = C(CHK.cid); if (c && j.container) Object.assign(c, j.container); CHK.submitted = true; CHK.can = !!DATA.me.admin; boom('驗貨完成'); if (j.msg) toast(j.msg); }
   catch (e) { toast(e.message, true); haptic('error'); }
   finally { busy--; CHK.subbing = false; render(); }
+}
+
+// ===== 電子盤點單（I07）：電腦平板是表格、手機變卡片，填的數字存回「本年度進貨盤點單」這批的分頁 =====
+let CNT = null;   // { cid, loading, items, can, tab, url, info, boxes, ai, flt, q, pend:{}, timer, saving, later, read }
+async function openCount(c) {
+  CNT = { cid: c.id, loading: true, items: [], flt: 'all', pend: {} }; view = 'cnt'; render(); window.scrollTo(0, 0);
+  busy++;
+  try { const j = await api('inbPrintCountLoad', { cid: c.id }); Object.assign(CNT, j.count, { loading: false }); }
+  catch (e) { CNT.loading = false; CNT.err = e.message; }
+  finally { busy--; }
+  render();
+}
+const cnItem = r => CNT.items.find(x => String(x.r) === String(r));
+const cnNum = v => { const s = String(v ?? '').trim(); return s === '' ? NaN : Number(s); };
+/** 跟分頁公式一樣：每箱數量＝箱重÷盤秤重量×盤秤數量；總數量＝各組（每箱數量×件數）加總；出貨數量大於總數量就不符合 */
+function cnCalc(it) {
+  const w = cnNum(it.w), s = cnNum(it.s); let t = 0, pcs = 0, any = false;
+  (it.b || []).forEach(p => { const bw = cnNum(p[0]), bp = cnNum(p[1]); if (!(w > 0) || !(s > 0) || isNaN(bw) || isNaN(bp)) return; any = true; t += bw / w * s * bp; pcs += bp; });
+  const q = cnNum(it.qty);
+  return { any: any, t: t, pcs: pcs, ok: any && !(q > t) };
+}
+const cnStat = () => { const it = CNT.items, r = it.map(cnCalc), d = r.filter(x => x.any).length, ng = r.filter(x => x.any && !x.ok).length; return { n: it.length, d: d, ok: d - ng, ng: ng }; };
+const cnTag = r => !r.any ? '<span class="mt">未填</span>' : r.ok ? '<b style="color:var(--ok)">符合</b>' : '<b style="color:var(--bad)">不符合</b>';
+const cnFmt = t => (Math.round(t * 100) / 100).toLocaleString('zh-TW', { maximumFractionDigits: 2 });
+function cntView() {
+  const c = C(CNT.cid);
+  const back = tg ? '' : '<button class="sm" data-cnback style="margin-bottom:10px">← ' + esc(c ? c.code + ' ' + c.port : '進貨') + '</button>';
+  if (CNT.loading) return back + '<p class="empty"><span class="spin"></span> 讀取這批的盤點分頁…</p>';
+  if (CNT.err) return back + '<p class="empty">' + esc(CNT.err) + '</p>';
+  const s = cnStat(), pct = s.n ? Math.round(s.d / s.n * 100) : 0, R = 42, L = 2 * Math.PI * R, info = CNT.info || {}, can = CNT.can, dis = can ? '' : ' disabled';
+  let h = back + '<div class="ckslab"><div><div style="font-size:13px;font-weight:700">進貨面板・點數</div><h1>' + esc(CNT.tab) + ' 電子盤點單</h1><div style="font-size:13px">填好自動存回本年度進貨盤點單；紙本盤點單照舊可以印</div></div>' +
+    '<svg viewBox="0 0 104 104" width="104" height="104" style="flex:none" role="img" aria-label="已填 ' + pct + '%"><circle cx="52" cy="52" r="' + R + '" fill="none" stroke="#fff" stroke-width="10"/><circle cx="52" cy="52" r="' + R + '" fill="none" stroke="#101418" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (L * s.d / (s.n || 1)).toFixed(1) + ' ' + L.toFixed(1) + '" transform="rotate(-90 52 52)"/>' +
+    '<text x="52" y="52" text-anchor="middle" font-size="22" font-weight="800" fill="#101418" font-family="Manrope,sans-serif">' + pct + '%</text><text x="52" y="70" text-anchor="middle" font-size="12" fill="#101418">' + s.d + ' / ' + s.n + '</text></svg></div>';
+  h += '<div class="ckinfo">' + ['發貨地', '裝箱日期', '到貨日期', '型態', '盤點人'].map(k => '<div><b>' + k + '</b>' + esc(info[k] || '—') + '</div>').join('') + '</div>';
+  h += '<div class="ckbar"><i style="width:' + (s.n ? s.ok / s.n * 100 : 0) + '%;background:var(--ok)"></i><i style="width:' + (s.n ? s.ng / s.n * 100 : 0) + '%;background:var(--bad)"></i></div>';
+  h += '<div class="ckf">' + [['all', '全部 ' + s.n], ['todo', '未填 ' + (s.n - s.d)], ['ng', '不符合 ' + s.ng]].map(f => '<button class="sm' + (CNT.flt === f[0] ? ' on' : '') + '" data-cnflt="' + f[0] + '">' + f[1] + '</button>').join('') +
+    '<input type="search" data-cns value="' + esc(CNT.q || '') + '" placeholder="🔎 找品名：打幾個字就好" aria-label="用相似名稱找品名">' +
+    '<span class="mt" style="margin-left:auto">' + (CNT.saving ? '<span class="spin"></span> 儲存中' : Object.keys(CNT.pend).length ? '等一下就存' : '✓ 已存到盤點分頁') + '</span></div>';
+  if (!can) h += '<div class="wn a"><span>ℹ</span><span>盤點不是指派給你的，只能看。</span></div>';
+  else if (!CNT.ai) h += '<div class="wn a"><span>ℹ</span><span>拍秤的照片會存起來，但還不能自動讀數字，請自己填。</span></div>';
+  const base = CNT.items.filter(it => { const r = cnCalc(it); return CNT.flt === 'todo' ? !r.any : CNT.flt === 'ng' ? r.any && !r.ok : true; });
+  const list = ckFind(base, CNT.q), rows = list.concat(base.filter(it => !list.includes(it)));
+  h += '<table class="cktb cntb"><thead><tr><th>編號</th><th>品名</th><th>出貨數量</th><th>出貨件數</th><th style="width:84px">盤秤數量</th><th style="width:130px">盤秤重量</th><th>箱重（公斤）× 件數</th><th>算出總數量</th><th>判定</th><th>照片</th></tr></thead><tbody>' +
+    rows.map(it => { const r = cnCalc(it), sv = String(it.s ?? '');
+      return '<tr data-cnrow="' + it.r + '"' + (list.includes(it) ? '' : ' style="display:none"') + ' class="' + (r.any ? (r.ok ? 'ok' : 'ng') : '') + '">' +
+        '<td class="nm"><span class="cklb">編號</span>' + esc(it.code || '—') + '</td>' +
+        '<td class="w"><b>' + esc(it.name || it.cn) + '</b>' + (it.name && it.cn ? '<div class="mt">' + esc(it.cn) + '</div>' : '') + cnReadBox(it) + '</td>' +
+        '<td class="nm"><span class="cklb">出貨數量</span>' + esc(it.qty || '—') + '</td><td class="nm"><span class="cklb">出貨件數</span>' + esc(it.pkgs || '—') + '</td>' +
+        '<td><span class="cklb">盤秤數量（個）</span><select data-cns2="' + it.r + '" aria-label="盤秤數量"' + dis + '><option value="">—</option>' +
+          ['10', '20', '50', '100'].concat(sv && !['10', '20', '50', '100'].includes(sv) ? [sv] : []).map(n => '<option' + (sv === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></td>' +
+        '<td><span class="cklb">盤秤重量（公斤）</span><div class="cnin"><input type="number" inputmode="decimal" min="0" step="any" data-cnw="' + it.r + '" value="' + esc(it.w) + '" aria-label="盤秤重量"' + dis + '>' + cnCam(it, 'w', can) + '</div></td>' +
+        '<td class="w"><span class="cklb">箱重（公斤）× 件數</span>' + cnBoxes(it, can) + '</td>' +
+        '<td class="nm"><span class="cklb">算出總數量</span><b data-cnt="' + it.r + '">' + (r.any ? cnFmt(r.t) : '—') + '</b>' + (r.any ? ' <span class="mt" data-cnp="' + it.r + '">' + r.pcs + ' 件</span>' : '') + '</td>' +
+        '<td><span class="cklb">判定</span><span data-cng="' + it.r + '">' + cnTag(r) + '</span></td>' +
+        '<td><span class="cklb">照片</span>' + (it.photos || []).map((u, i) => '<a href="' + esc(u) + '" target="_blank" class="mt">📷' + (i + 1) + '</a> ').join('') + (it.upl ? '<span class="spin"></span>' : '') + '</td></tr>'; }).join('') + '</tbody></table>';
+  h += '<p class="empty" id="cnmiss"' + (list.length ? ' hidden' : '') + '>' + (CNT.q ? '找不到像「' + esc(CNT.q) + '」的品名，換幾個字試試' : CNT.flt === 'ng' ? '沒有不符合的品項' : '全部填完了 👍') + '</p>';
+  h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px"><span class="mt">盤秤數量選秤了幾個，盤秤重量填那幾個的重量；每一種箱重填一組，件數是這種重量有幾箱。</span>' +
+    (CNT.url ? '<a href="' + esc(CNT.url) + '" target="_blank" class="mt" style="margin-left:auto">打開 Google 盤點分頁 ↗</a>' : '') + '</div>';
+  return h;
+}
+/** 箱重：有填的組都顯示，再多一組空的（最多 4 組） */
+function cnBoxes(it, can) {
+  const b = it.b || [], max = CNT.boxes || 4, dis = can ? '' : ' disabled';
+  let last = -1; b.forEach((p, k) => { if (String(p[0] ?? '') !== '' || String(p[1] ?? '') !== '') last = k; });
+  const show = Math.min(max, Math.max(1, last + (can ? 2 : 1)));
+  let h = '';
+  for (let k = 0; k < show; k++) { const p = b[k] || ['', ''];
+    h += '<div class="cnbx"><span class="mt">' + (k + 1) + '</span><input type="number" inputmode="decimal" min="0" step="any" data-cnbw="' + it.r + '" data-k="' + k + '" value="' + esc(p[0]) + '" placeholder="箱重" aria-label="盤箱重' + (k + 1) + '"' + dis + '>' +
+      cnCam(it, 'b' + k, can) + '<span class="mt">×</span><input type="number" inputmode="numeric" min="0" step="1" data-cnbp="' + it.r + '" data-k="' + k + '" value="' + esc(p[1]) + '" placeholder="件數" aria-label="箱重' + (k + 1) + '件數"' + dis + '></div>'; }
+  return h;
+}
+/** 拍秤鍵：手機開相機，電腦開網路攝影機 */
+function cnCam(it, what, can) {
+  if (!can) return '';
+  return TOUCH ? '<label class="ckph" title="拍秤的螢幕讀數字">📷<input type="file" accept="image/*" capture="environment" data-cnup="' + it.r + '" data-what="' + what + '" hidden></label>'
+    : '<button class="ckph" data-cncam="' + it.r + '" data-what="' + what + '" title="拍秤的螢幕讀數字">📷</button>';
+}
+const cnWhat = w => w === 'w' ? '盤秤重量' : '盤箱重' + (Number(w.slice(1)) + 1);
+/** 讀到的數字先給盤點人看，按「填入」才算數 */
+function cnReadBox(it) {
+  const x = CNT.read; if (!x || String(x.r) !== String(it.r)) return '';
+  if (x.busy) return '<div class="cnread"><span class="spin"></span> 讀' + cnWhat(x.what) + '的照片…</div>';
+  if (!x.value) return '<div class="cnread">📷 ' + esc(x.msg || '看不清楚螢幕上的數字，請自己填') + ' <button class="sm" data-cnrx>知道了</button></div>';
+  return '<div class="cnread">📷 ' + cnWhat(x.what) + '讀到 <b style="font-size:18px">' + esc(x.value) + '</b> 公斤' + (x.sure ? '' : '<span class="mt">（不太確定，請看一下秤）</span>') + (x.msg ? '<div class="mt">' + esc(x.msg) + '</div>' : '') +
+    '<div style="display:flex;gap:6px;margin-top:6px"><button class="pri" data-cnok>✓ 對，填入</button><button class="sm" data-cnrx>✕ 不對，我自己填</button></div></div>';
+}
+function cnQueue(it) { CNT.pend[it.r] = it; clearTimeout(CNT.timer); CNT.timer = setTimeout(cnFlush, 800); }
+async function cnFlush() {
+  if (CNT.saving) { CNT.timer = setTimeout(cnFlush, 500); return; }
+  const send = Object.values(CNT.pend).map(it => ({ r: it.r, code: it.code, name: it.name, s: it.s, w: it.w, b: it.b })); if (!send.length) return;
+  const cid = CNT.cid; CNT.pend = {}; CNT.saving = true; cnRender(); busy++;
+  try { const j = await api('inbPrintCountSave', { cid: cid, items: send });
+    if (CNT && CNT.cid === cid) { const keep = Object.keys(CNT.pend); CNT.items = j.count.items.map(x => { const o = cnItem(x.r); return keep.includes(String(x.r)) && o ? o : Object.assign(x, { upl: o && o.upl }); }); } }
+  catch (e) { toast(e.message, true); haptic('error'); send.forEach(x => { if (!CNT.pend[x.r]) CNT.pend[x.r] = cnItem(x.r); }); }
+  finally { busy--; if (CNT) { CNT.saving = false; cnRender(); } }
+}
+function cnRender() { const a = document.activeElement; if (a && a.matches && a.matches('#app input,#app select')) { CNT.later = true; return; } CNT.later = false; render(); }
+document.addEventListener('focusout', () => { if (view === 'cnt' && CNT && CNT.later) setTimeout(() => { if (CNT && CNT.later) cnRender(); }, 50); });
+/** 打字時只改這一列的總數量和判定，不重畫 */
+function cnLive(it) {
+  const r = cnCalc(it), t = document.querySelector('[data-cnt="' + it.r + '"]'), g = document.querySelector('[data-cng="' + it.r + '"]'), tr = document.querySelector('tr[data-cnrow="' + it.r + '"]');
+  if (t) t.textContent = r.any ? cnFmt(r.t) : '—'; if (g) g.innerHTML = cnTag(r); if (tr) tr.className = r.any ? (r.ok ? 'ok' : 'ng') : '';
+}
+function cnSet(el) {
+  const d = el.dataset, it = cnItem(d.cnw || d.cnbw || d.cnbp || d.cns2); if (!it || !CNT.can) return null;
+  const v = el.value.trim();
+  if (d.cnw) it.w = v; else if (d.cns2) it.s = v;
+  else { const k = Number(d.k); it.b = it.b || []; while (it.b.length <= k) it.b.push(['', '']); it.b[k][d.cnbw ? 0 : 1] = v; }
+  return it;
+}
+document.addEventListener('input', e => {
+  if (view !== 'cnt' || !CNT || !e.target.dataset) return;
+  if ('cns' in e.target.dataset) { cnSearch(e.target.value); return; }
+  const it = cnSet(e.target); if (it) cnLive(it);
+});
+function cnSearch(q) {
+  CNT.q = q; const tb = document.querySelector('.cntb tbody'); if (!tb) return;
+  const rows = {}; tb.querySelectorAll('tr[data-cnrow]').forEach(tr => { rows[tr.dataset.cnrow] = tr; tr.style.display = 'none'; });
+  const shown = ckFind(CNT.items.filter(it => rows[String(it.r)]), q);
+  shown.forEach(it => { const tr = rows[String(it.r)]; tr.style.display = ''; tb.appendChild(tr); });
+  const m = document.getElementById('cnmiss'); if (m) { m.hidden = !!shown.length; m.textContent = String(q || '').trim() ? '找不到像「' + String(q).trim() + '」的品名，換幾個字試試' : '全部填完了 👍'; }
+}
+function cntClick(t) {
+  if ('cnback' in t.dataset) { view = 'eq'; render(); return true; }
+  if (t.dataset.cnflt) { CNT.flt = t.dataset.cnflt; render(); return true; }
+  if (t.dataset.cncam) { const it = cnItem(t.dataset.cncam), w = t.dataset.what; cnCamera(data => cnShot(it, w, data)); return true; }
+  if ('cnok' in t.dataset) { const x = CNT.read, it = x && cnItem(x.r); if (!it) return true;
+    if (x.what === 'w') it.w = x.value; else { const k = Number(x.what.slice(1)); it.b = it.b || []; while (it.b.length <= k) it.b.push(['', '']); it.b[k][0] = x.value; }
+    CNT.read = null; cnQueue(it); haptic('success'); render(); toast('已填入 ' + cnWhat(x.what)); return true; }
+  if ('cnrx' in t.dataset) { CNT.read = null; render(); return true; }
+  return false;
+}
+function cntChange(el) {
+  if ('cns' in el.dataset) return true;
+  if (el.dataset.cnup && el.files[0]) { const it = cnItem(el.dataset.cnup), w = el.dataset.what, f = el.files[0]; el.value = '';
+    shrink(f).then(o => cnShot(it, w, o.data)).catch(e => toast(e.message, true)); return true; }
+  if (el.dataset.cnw || el.dataset.cnbw || el.dataset.cnbp || el.dataset.cns2) { const it = cnSet(el); if (it) { cnLive(it); cnQueue(it); if (el.dataset.cns2 || el.dataset.cnbw || el.dataset.cnbp) cnRender(); } return true; }
+  return false;
+}
+async function cnShot(it, what, data) {
+  if (!it) return; const cid = CNT.cid;
+  CNT.read = { r: it.r, what: what, busy: true }; it.upl = 1; render(); busy++;
+  try { const j = await api('inbPrintCountPhoto', { cid: cid, r: it.r, what: cnWhat(what), data: data });
+    if (CNT && CNT.cid === cid) { it.photos = j.photos && j.photos.length ? j.photos : (it.photos || []).concat(j.url ? [j.url] : []);
+      CNT.read = { r: it.r, what: what, value: j.value, sure: j.sure, msg: j.msg }; } }
+  catch (e) { if (CNT) CNT.read = null; toast(e.message, true); haptic('error'); }
+  finally { busy--; if (CNT && CNT.cid === cid) { it.upl = 0; render(); } }
+}
+/** 電腦：開網路攝影機拍一張（跟驗貨表同一種畫面） */
+async function cnCamera(done) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('這裡打不開相機', true); return; }
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
+  catch (e) { toast(e.name === 'NotAllowedError' ? '沒有允許使用相機，請在網址列允許' : '找不到相機', true); return; }
+  const ov = document.createElement('div'); ov.className = 'ckcam';
+  ov.innerHTML = '<video autoplay playsinline muted></video><div><button class="pri" data-shot>📷 拍下來</button><button class="sm" data-x>取消</button></div>';
+  document.body.appendChild(ov);
+  const v = ov.querySelector('video'); v.srcObject = st;
+  const close = () => { st.getTracks().forEach(x => x.stop()); ov.remove(); };
+  ov.querySelector('[data-x]').onclick = e => { e.stopPropagation(); close(); };
+  ov.querySelector('[data-shot]').onclick = e => { e.stopPropagation(); if (!v.videoWidth) return;
+    const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');
+    cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    const data = cv.toDataURL('image/jpeg', 0.85).split(',')[1]; close(); done(data); };
 }
 
 /** 照片先在手機上壓縮（長邊 1600px），上傳快、Drive 也不會塞爆 */
