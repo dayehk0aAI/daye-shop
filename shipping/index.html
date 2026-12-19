@@ -786,7 +786,7 @@ async function ckPhoto(it, f) {
 /** 表頭的「檢查人」＝有按過合格／不合格的人 */
 function ckWho() { const n = CHK.items.map(x => x.res && x.by).filter((x, i, a) => x && a.indexOf(x) === i); CHK.info = Object.assign({}, CHK.info, { '檢查人': n.join('、') }); }
 /** 電腦：用鏡頭直接拍（手機用系統相機） */
-async function ckCamera(it) {
+async function ckCamera(it, done) {
   if (!it) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('這裡打不開相機，請按「相片」選照片', true); return; }
   let st;
@@ -801,7 +801,7 @@ async function ckCamera(it) {
   ov.querySelector('[data-shot]').onclick = e => { e.stopPropagation(); if (!v.videoWidth) return;
     const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');
     cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
-    const data = cv.toDataURL('image/jpeg', 0.82).split(',')[1]; close(); ckUpload(it, data); };
+    const data = cv.toDataURL('image/jpeg', 0.82).split(',')[1]; close(); if (done) done(data); else ckUpload(it, data); };
 }
 /** 影片：分段（每段 8MB）傳到後端，後端接著存進 Drive，最後把連結（帶 #video）寫進檢查表「照片」欄 */
 const CK_VMAX = 300 * 1024 * 1024, CK_VPART = 8 * 1024 * 1024;
@@ -973,8 +973,7 @@ function twRefs(it, can) {
   h += r.p.length || r.w.length ? '<div class="twpics">' + r.p.map(x => pic(x, '產品')).join('') + r.w.map(x => pic(x, '注意')).join('') + '</div>' : '<div class="mt" style="margin-bottom:6px">這個產品還沒有參考照片</div>';
   if (can) {
     h += '<div class="twadd">' + (it.rupl ? '<span class="spin"></span>' : '') + '<input type="text" data-twrn="' + it.k + '" placeholder="說明（選填），例如：尼龍圈要完整">' +
-      '<label class="ckph">📦 放產品照片<input type="file" accept="image/*" data-twradd="' + it.k + '|產品" hidden></label>' +
-      '<label class="ckph">⚠ 放注意事項照片<input type="file" accept="image/*" data-twradd="' + it.k + '|注意" hidden></label>' +
+      twAddBtns(it.k, '產品', '📦 拍產品照片') + twAddBtns(it.k, '注意', '⚠ 拍注意事項照片') +
       '<button class="ckph" data-twpick="' + it.k + '">從不良紀錄挑</button></div>';
     const pk = CHK.pick && CHK.pick[it.k];
     if (pk === 1) h += '<div class="mt" style="margin-top:6px"><span class="spin"></span> 找這個產品以前的不良照片…</div>';
@@ -983,6 +982,13 @@ function twRefs(it, can) {
       : '<div class="mt" style="margin-top:6px">不良紀錄裡沒有這個產品的照片</div>';
   }
   return h + '</div>';
+}
+/** 參考照片：手機直接開相機（也能選相簿），電腦用鏡頭拍；旁邊「選相片」從檔案挑 */
+function twAddBtns(k, kind, label) {
+  const v = k + '|' + kind;
+  return (TOUCH ? '<label class="ckph">' + label + '<input type="file" accept="image/*" capture="environment" data-twradd="' + v + '" hidden></label>'
+    : '<button class="ckph" data-twcam="' + v + '">' + label + '</button>') +
+    '<label class="ckph">🖼 選' + (kind === '產品' ? '產品' : '注意事項') + '相片<input type="file" accept="image/*" data-twradd="' + v + '" hidden></label>';
 }
 function twSetRefs(code, refs) { CHK.items.forEach(x => { if (x.code === code) x.refs = refs; }); }
 function twChkClick(t) {
@@ -1000,6 +1006,10 @@ function twChkClick(t) {
       .catch(e => { if (CHK) { CHK.pick[it.k] = null; ckRender(); } toast(e.message, true); });
     return true;
   }
+  if (t.dataset.twcam) {
+    const [k, kind] = t.dataset.twcam.split('|'), it = ckItem(k); if (!it || !CHK.can || it.rupl) return true;
+    ckCamera(it, data => twRefSend(it, kind, data)); return true;
+  }
   if (t.dataset.twpadd) {
     const [k, i] = t.dataset.twpadd.split('|'), it = ckItem(k), x = it && CHK.pick[k] && CHK.pick[k][Number(i)]; if (!x) return true;
     const nEl = document.querySelector('[data-twrn="' + k + '"]');
@@ -1016,9 +1026,12 @@ async function twRefCall(it, action, payload, okMsg) {
 }
 async function twRefUpload(el) {
   const [k, kind] = el.dataset.twradd.split('|'), it = ckItem(k), f = el.files[0]; if (!it || !f) return;
-  let o; try { o = await shrink(f); } catch (e) { toast(e.message, true); return; }
-  const nEl = document.querySelector('[data-twrn="' + k + '"]');
-  twRefCall(it, 'inbCheckTwRefAdd', { code: it.code, name: it.name, kind: kind, note: nEl ? nEl.value.trim() : '', data: o.data }, kind === '產品' ? '產品照片已放上去' : '注意事項照片已放上去');
+  let o; try { o = await shrink(f); } catch (e) { toast(e.message, true); return; } finally { el.value = ''; }
+  twRefSend(it, kind, o.data);
+}
+function twRefSend(it, kind, data) {
+  const nEl = document.querySelector('[data-twrn="' + it.k + '"]');
+  twRefCall(it, 'inbCheckTwRefAdd', { code: it.code, name: it.name, kind: kind, note: nEl ? nEl.value.trim() : '', data: data }, kind === '產品' ? '產品照片已放上去' : '注意事項照片已放上去');
 }
 
 // ===== 電子盤點單（I07）：電腦平板是表格、手機變卡片，填的數字存回「本年度進貨盤點單」這批的分頁 =====
