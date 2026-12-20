@@ -9,7 +9,7 @@
   🌐 大葉新進「📋 我的資料」網頁版（Telegram 小程式）
   bot 的「🌐 網頁版」按鈕開這一頁：hr/?api=<大葉新進 Apps Script /exec>
   登入：Telegram 給的 initData（Apps Script 驗簽章，用 TG ID 找人），不用帳號密碼
-  資料都向 Apps Script 要（api=wp_me／wp_upload／wp_submit／wp_fix／wp_bot），這一頁不存任何資料
+  資料都向 Apps Script 要（api=wp_me／wp_upload／wp_submit／wp_fix／wp_bot；請假、補卡、外出、借支、我的紀錄：wp_apply／wp_lvinfo／wp_lvsend／wp_rec／wp_jz…），這一頁不存任何資料
   ?demo=1：假資料看樣子（不連線）
 -->
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -63,6 +63,20 @@
   .head h1 { margin: 0; font-size: 22px; }
   .center { padding: 40px 20px; text-align: center; }
   .hidden { display: none; }
+  .pick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pick.col { flex-direction: column; }
+  .pick.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pk { min-height: 44px; padding: 8px 14px; background: #fff; border: 1px solid #c9d2cc; color: #17201b; font-size: 15px; text-align: left; }
+  .pk.on { background: #1f6b45; border-color: #1f6b45; color: #fff; font-weight: 700; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pre { white-space: pre-line; font-size: 14px; }
+  .st { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 3px 10px; white-space: nowrap; align-self: flex-start; }
+  .st.ok { background: #e8f1ec; color: #1f6b45; }
+  .st.bad { background: #fbe9ea; color: #a12a32; }
+  .st.wait { background: #fdf0e1; color: #a14f05; }
+  .acts { display: flex; flex-direction: column; gap: 8px; }
+  .cb { width: 22px; height: 22px; flex: none; }
+  input[type=date] { -webkit-appearance: none; appearance: none; }
   .fixrow { border-top: 1px solid #eef1ef; padding: 12px 0; display: flex; flex-direction: column; gap: 10px; }
   .fixrow:first-child { border-top: 0; padding-top: 0; }
   .fixrow:last-child { padding-bottom: 0; }
@@ -191,7 +205,7 @@
       render();
     });
   }
-  function render() { if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); renderHome(); }
+  function render() { if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); renderHome(); }
   function go(v) { view = v; render(); }
   function toBot(what) {
     call('wp_bot', { what: what }).then(function () { try { if (tg) tg.close(); } catch (e) {} if (DEMO) alertMsg('（範例）bot 會傳面板給你，網頁關掉'); });
@@ -218,12 +232,12 @@
       h('div', { class: 'card' },
         me.todos.map(function (t) { return h('div', { class: 'todo' }, h('span', { text: t })); }),
         h('button', { class: 'btn light', onclick: function () { toBot('status'); }, text: '回 bot 處理' }),
-        h('div', { class: 'muted', text: '簽名、公告、借支、補假證明目前還是在 bot 裡按。' }))
+        h('div', { class: 'muted', text: '簽名、公告目前還是在 bot 裡按；補證明、借支在下面的「我的紀錄」「借支」也可以按。' }))
     ] : [];
     var tools = h('div', { class: 'tools' },
       h('button', { onclick: function () { go('fix'); }, text: '✏️ 更正資料' }),
       h('button', { onclick: function () { toBot('status'); }, text: '📋 回 bot 面板' }));
-    show([top, h('div', { class: 'wrap' }, todos, h('h2', { text: '功能' }), tools,
+    show([top, h('div', { class: 'wrap' }, todos, applyBlock(), h('h2', { text: '我的資料' }), tools,
       h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }))]);
   }
 
@@ -428,6 +442,389 @@
     ]);
   }
 
+  // ── 請假、特休、喪假、補卡、公務外出、借支、我的紀錄（大葉新進 員工網頁申請.gs）──
+  var apply = null;       // wp_apply 的結果
+  var lvk = '';           // 正在填哪一種
+  var lvInfo = null;      // wp_lvinfo 的結果
+  var lf = {};            // 填的東西
+  var lvDone = null;      // 送出後的結果
+  function iso(s) { var m = String(s || '').match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : ''; }
+  function slash(s) { var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[1] + '/' + Number(m[2]) + '/' + Number(m[3]) : ''; }
+  function wk(s) { var m = String(s || '').match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})/); if (!m) return ''; return '日一二三四五六'.charAt(new Date(+m[1], m[2] - 1, +m[3]).getDay()); }
+  function dlabel(s) { var m = String(s || '').match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m ? Number(m[2]) + '/' + Number(m[3]) + '（' + wk(s) + '）' : ''; }
+  function mins(t) { var p = String(t || '').split(':'); return (+p[0]) * 60 + (+p[1] || 0); }
+  function hours(s, e) {
+    if (!lvInfo || !lvInfo.lunch) return 0;
+    var a = mins(s), b = mins(e), l1 = mins(lvInfo.lunch[0]), l2 = mins(lvInfo.lunch[1]), m = b - a;
+    if (a < l2 && b > l1) m -= Math.min(b, l2) - Math.max(a, l1);
+    return Math.round(m / 60 * 10) / 10;
+  }
+  function money(n) { return Number(n || 0).toLocaleString('en-US'); }
+  function headBar(title, back) { return h('div', { class: 'head' }, h('button', { class: 'back', text: '‹ 返回', onclick: back || function () { go('home'); } }), h('h1', { text: title })); }
+  function chipBtns(list, cur, onPick, cls) {
+    return h('div', { class: 'pick ' + (cls || '') }, list.map(function (x) {
+      var v = typeof x === 'string' ? x : x.v, t = typeof x === 'string' ? x : x.t;
+      return h('button', { class: 'pk' + (v === cur ? ' on' : ''), 'aria-pressed': v === cur ? 'true' : 'false', text: t, onclick: function () { onPick(v); } });
+    }));
+  }
+  function sel(label, list, cur, onChange) {
+    var s = h('select', { 'aria-label': label, onchange: function (e) { onChange(e.target.value); } });
+    s.appendChild(h('option', { value: '', text: label }));
+    list.forEach(function (x) { var v = typeof x === 'string' ? x : x.v, t = typeof x === 'string' ? x : x.t; s.appendChild(h('option', { value: v, text: t, selected: v === cur || null })); });
+    return s;
+  }
+  function field(label, node, hint) { return h('div', { class: 'card' }, h('div', { class: 'label', text: label }), node, hint ? h('div', { class: 'muted', text: hint }) : null); }
+  function errBox() { return h('div', { id: 'toast', class: 'hidden' }); }
+  function showErr(t) { var b = document.getElementById('toast'); if (b) { b.className = 'msg err'; b.textContent = t; window.scrollTo(0, 0); } else alertMsg(t); }
+  function loading(title) { show([headBar(title), h('div', { class: 'center' }, '讀取中，請稍等…')]); }
+  function openUrl(u) { try { if (tg && tg.openLink) return tg.openLink(u); } catch (e) {} window.open(u, '_blank'); }
+
+  function loadApply() {
+    if (apply) return Promise.resolve(apply);
+    return call('wp_apply').then(function (v) { if (v && v.ok) apply = v; return apply; });
+  }
+
+  // 首頁的「請假、申請」區塊（先畫空的，讀到再補）
+  function applyBlock() {
+    var box = h('div', { class: 'tools' }, h('div', { class: 'muted', text: '讀取中…' }));
+    loadApply().then(function (a) {
+      box.innerHTML = '';
+      if (!a) { box.appendChild(h('div', { class: 'muted', text: '暫時讀不到，請關掉再打開一次。' })); return; }
+      a.kinds.forEach(function (k) { box.appendChild(h('button', { text: k.icon + ' ' + k.label, onclick: function () { openKind(k.k); } })); });
+      if (a.jz) box.appendChild(h('button', { text: '💵 借支', onclick: function () { go('jz'); } }));
+      box.appendChild(h('button', { text: '📒 我的紀錄' + (a.proof ? '（' + a.proof + ' 筆要補證明）' : ''), onclick: function () { go('rec'); } }));
+    });
+    return [h('h2', { text: '請假、申請' }), box,
+      h('p', { class: 'muted', text: '一頁填完、按一次送出。審核結果一樣會在 bot 私訊通知您，也可以在「我的紀錄」查。' })];
+  }
+
+  function openKind(k) {
+    lvk = k; lvInfo = null; lvDone = null; lf = { start: '', end: '', custom: false };
+    view = 'lv'; loading('申請');
+    call('wp_lvinfo', { kind: k }).then(function (v) {
+      if (!v || !v.ok) return fail((v && v.error) || '讀取失敗，請再試一次。');
+      lvInfo = v;
+      if (v.years && v.years.length === 1) lf.year = v.years[0];
+      if (v.flow === 'gen' && v.types.length === 1) lf.type = v.types[0].type;
+      renderLv();
+    });
+  }
+
+  function typeInfo() { return lvInfo && lvInfo.types && lvInfo.types.filter(function (x) { return x.type === lf.type; })[0]; }
+  function needProof() {
+    var t = typeInfo();
+    if (!t || !t.proof) return false;
+    return !(t.noProof || []).some(function (r) { return String(lf.reason || '').trim() === r; });
+  }
+
+  function timeBlock(rer) {
+    var I = lvInfo;
+    var cur = I.presets.filter(function (p) { return p.s === lf.start && p.e === lf.end; })[0];
+    var opts = I.presets.map(function (p) { return { v: p.k, t: p.label + ' ' + p.s + '–' + p.e + '（' + p.h + 'h）' }; });
+    if (I.custom) opts.push({ v: 'cus', t: '🕒 其他時段' });
+    var nodes = [chipBtns(opts, lf.custom ? 'cus' : cur ? cur.k : '', function (v) {
+      if (v === 'cus') { lf.custom = true; lf.start = ''; lf.end = ''; }
+      else { var p = I.presets.filter(function (x) { return x.k === v; })[0]; lf.custom = false; lf.start = p.s; lf.end = p.e; }
+      rer();
+    }, 'col')];
+    if (lf.custom) {
+      nodes.push(h('div', { class: 'grid2' },
+        sel('從幾點', I.starts, lf.start, function (v) { lf.start = v; if (lf.end && mins(lf.end) <= mins(v)) lf.end = ''; rer(); }),
+        sel('到幾點', I.ends.filter(function (t) { return !lf.start || mins(t) > mins(lf.start); }), lf.end, function (v) { lf.end = v; rer(); })));
+    }
+    if (lf.start && lf.end) nodes.push(h('div', { class: 'good', text: lf.start + '–' + lf.end + '，共 ' + hours(lf.start, lf.end) + ' 小時（中午不算）' }));
+    return nodes;
+  }
+
+  function proofBlock(rer) {
+    var b = h('button', { class: lf.proof ? 'btn light' : 'btn line', text: lf.proof ? '✓ 已選好，按這裡重選' : '📷 拍照或選 PDF', onclick: function () {
+      pickProof(function () { b.disabled = true; b.textContent = '上傳中…'; }).then(function (r) { if (r) { lf.proof = r.tok; lf.proofThumb = r; } rer(); });
+    } });
+    return [thumbs(lf.proofThumb ? [lf.proofThumb] : []), b];
+  }
+  function pickProof(onStart) {
+    return new Promise(function (resolve) {
+      var inp = h('input', { type: 'file', accept: 'image/*,application/pdf' });
+      inp.addEventListener('change', function () {
+        var file = (inp.files || [])[0];
+        if (!file) return resolve(null);
+        if (onStart) onStart();
+        readFile(file).then(function (r) {
+          return call('wp_lvup', { mime: r.mime, data: r.data }).then(function (v) {
+            if (!v.ok) throw new Error(v.error || '上傳失敗');
+            resolve({ tok: v.tok, thumb: r.thumb, pdf: r.mime === 'application/pdf' });
+          });
+        }).catch(function (e) { alertMsg(e.message || String(e)); resolve(null); });
+      });
+      inp.click();
+    });
+  }
+
+  // 這種申請送出前還缺什麼 → '' 或提示
+  function lvMissing() {
+    var I = lvInfo, F = I.flow;
+    if (F === 'gen' && !lf.type) return '請選假別';
+    if ((F === 'cal' || F === 'slot') && !lf.year) return '請選年度';
+    if (!lf.date) return '請選日期';
+    if (F === 'punch') { if (lf.pkBlock) return lf.pkBlock; if (!lf.ptype) return '請選補卡類別'; if (!lf.ph || !lf.pm) return '請選補卡時間'; if (!String(lf.reason || '').trim()) return '請填原因'; return ''; }
+    if (F === 'out') {
+      if (!lf.sh || !lf.sm) return '請選出發時間';
+      if (!lf.home && (!lf.bh || !lf.bm)) return '請選預計返回時間';
+      if (!lf.home && mins(lf.bh + ':' + lf.bm) <= mins(lf.sh + ':' + lf.sm)) return '預計返回要比出發晚';
+      if (!String(lf.place || '').trim()) return '請填地點';
+      if (!String(lf.reason || '').trim()) return '請填事由';
+      if (!String(lf.vehicle === '其他' ? lf.vother : lf.vehicle || '').trim()) return '請選交通工具';
+      return '';
+    }
+    if (!lf.start || !lf.end) return '請選時段';
+    if (F === 'gen' && !String(lf.reason || '').trim()) return I.reasons && I.reasons.length ? '請選和往生者的關係' : '請填原因';
+    return '';
+  }
+
+  function renderLv() {
+    if (lvDone) return renderLvDone();
+    var I = lvInfo, F = I.flow;
+    var wrap = h('div', { class: 'wrap' });
+    var info = h('div', { class: 'muted' });
+    var send = h('button', { class: 'btn', text: '確認送出', onclick: lvSubmit });
+    var bar = h('div', { class: 'bar' }, info, send);
+    var rer = function () { renderLv(); };
+    var upd = function () { var m = lvMissing(); info.textContent = m || '送出後給主管審核，結果會私訊通知您；最終核准前都可以撤回。'; send.disabled = !!m; };
+    wrap.appendChild(errBox());
+    if (I.note) wrap.appendChild(h('p', { class: 'muted', text: I.note }));
+    if (apply && apply.test) wrap.appendChild(h('div', { class: 'wait', text: '🧪 測試中：群組訊息會標「測試」' }));
+
+    if (F === 'gen') {
+      if (I.open) wrap.appendChild(h('div', { class: 'msg ok', text: '🔓 ' + I.open }));
+      if (I.types.length > 1) wrap.appendChild(field('假別', chipBtns(I.types.map(function (t) { return t.type; }), lf.type, function (v) { lf.type = v; lf.reason = ''; var t = typeInfo(); if (lf.date && t && (lf.date < iso(t.min) || lf.date > iso(t.max))) lf.date = ''; rer(); })));
+      var t = typeInfo();
+      if (t) {
+        wrap.appendChild(field('日期', h('input', { type: 'date', 'aria-label': '請假日期', value: lf.date || '', min: iso(t.min), max: iso(t.max), onchange: function (e) { lf.date = e.target.value; rer(); } }),
+          (lf.date ? dlabel(lf.date) + '　' : '') + t.hint));
+        wrap.appendChild(field('時段', timeBlock(rer)));
+        if (I.reasons && I.reasons.length) {
+          wrap.appendChild(field(I.reasonAsk || '原因', [chipBtns(I.reasons, lf.reason, function (v) { lf.reason = v; rer(); }, 'col'),
+            h('input', { 'aria-label': '都不是的話自己打', placeholder: '都不是的話自己打', value: I.reasons.indexOf(lf.reason) >= 0 ? '' : (lf.reason || ''), oninput: function (e) { lf.reason = e.target.value; upd(); } })]));
+        } else {
+          wrap.appendChild(field('原因', [t.quick.length ? chipBtns(t.quick, lf.reason, function (v) { lf.reason = v; rer(); }) : null,
+            h('input', { 'aria-label': '原因', placeholder: '請打原因', maxlength: '200', value: lf.reason || '', oninput: function (e) { lf.reason = e.target.value; upd(); }, onchange: rer })]));
+        }
+        var must = needProof();
+        wrap.appendChild(field(must ? '證明（' + lf.type + '要附）' : '證明（有的話）', proofBlock(rer),
+          must ? (t.proofHint ? t.proofHint + '。' : '') + '手邊還沒有可以先送出，之後在「我的紀錄」或 bot 補。' : '照片或 PDF；沒有可以不附。'));
+      }
+    } else if (F === 'cal' || F === 'slot') {
+      if (I.years.length > 1) wrap.appendChild(field('年度', chipBtns(I.years.map(function (y) { return { v: y, t: y + ' 年度' }; }), lf.year, function (v) { lf.year = v; rer(); })));
+      if (F === 'slot') {
+        wrap.appendChild(field('日期（後面是還剩幾個名額）', I.slots.length ? chipBtns(I.slots.map(function (s) { return { v: iso(s.date), t: dlabel(s.date) + ' 剩' + s.left }; }), lf.date, function (v) { lf.date = v; rer(); }, 'g2') : h('div', { class: 'muted', text: '目前沒有開放的日期，請洽主管。' })));
+      } else {
+        wrap.appendChild(field('日期', h('input', { type: 'date', 'aria-label': '特休日期', value: lf.date || '', min: iso(I.min), max: iso(I.max), onchange: function (e) { lf.date = e.target.value; rer(); } }), lf.date ? dlabel(lf.date) : ''));
+      }
+      wrap.appendChild(field('時段', timeBlock(rer)));
+    } else if (F === 'punch') {
+      wrap.appendChild(field('哪一天沒打到卡', [h('input', { type: 'date', 'aria-label': '補卡日期', value: lf.date || '', min: iso(I.min), max: iso(I.max), onchange: function (e) { lf.date = e.target.value; lf.pkBlock = ''; lf.pkLate = false; rer(); pkCheck(); } }),
+        lf.pkMsg ? h('div', { class: lf.pkBlock ? 'bad' : 'good', text: lf.pkMsg }) : null,
+        lf.pkLate ? h('button', { class: 'btn light', text: '🙋 請主管開放 ' + dlabel(lf.date) + ' 的補卡', onclick: pkOpen }) : null],
+        '缺卡當天起 3 天內可以自己補；超過 3 天要先請主管開放；上個月的補卡過了 7 號就不能補。'));
+      wrap.appendChild(field('哪一次沒打到', chipBtns(I.types, lf.ptype, function (v) { lf.ptype = v; rer(); }, 'g2'), '平常只有上班、下班；上午請假補「中午上班」，下午請假補「中午下班」。'));
+      wrap.appendChild(field('實際幾點', h('div', { class: 'grid2' },
+        sel('幾點', I.hours.map(function (x) { return { v: x, t: x + ' 點' }; }), lf.ph, function (v) { lf.ph = v; upd(); }),
+        sel('幾分', I.mins.map(function (x) { return { v: x, t: x + ' 分' }; }), lf.pm, function (v) { lf.pm = v; upd(); }))));
+      wrap.appendChild(field('原因', [chipBtns(I.reasons, lf.reason, function (v) { lf.reason = v; rer(); }),
+        h('input', { 'aria-label': '原因', placeholder: '都不是的話自己打', maxlength: '200', value: I.reasons.indexOf(lf.reason) >= 0 ? '' : (lf.reason || ''), oninput: function (e) { lf.reason = e.target.value; upd(); } })]));
+    } else if (F === 'out') {
+      var hrs = I.hours.map(function (x) { return { v: x, t: x + ' 點' }; }), mm = I.mins.map(function (x) { return { v: x, t: x + ' 分' }; });
+      wrap.appendChild(field('哪一天外出', h('input', { type: 'date', 'aria-label': '外出日期', value: lf.date || '', min: iso(I.min), max: iso(I.max), onchange: function (e) { lf.date = e.target.value; rer(); } }),
+        '請在出發前申請，主管核准後再外出；臨時急迫的先打電話給主管，回來再補，最多補到 ' + I.past + ' 天前。'));
+      wrap.appendChild(field('幾點出發', h('div', { class: 'grid2' }, sel('幾點', hrs, lf.sh, function (v) { lf.sh = v; upd(); }), sel('幾分', mm, lf.sm, function (v) { lf.sm = v; upd(); }))));
+      wrap.appendChild(field('預計幾點回到公司', [
+        lf.home ? null : h('div', { class: 'grid2' }, sel('幾點', hrs, lf.bh, function (v) { lf.bh = v; upd(); }), sel('幾分', mm, lf.bm, function (v) { lf.bm = v; upd(); })),
+        h('label', { class: 'row muted' }, h('input', { type: 'checkbox', class: 'cb', checked: lf.home || null, onchange: function (e) { lf.home = e.target.checked; rer(); } }), '辦完直接下班，不回公司')]));
+      wrap.appendChild(field('地點', h('input', { 'aria-label': '地點', placeholder: '例：彰化銀行溪州分行、○○公司', maxlength: '100', value: lf.place || '', oninput: function (e) { lf.place = e.target.value; upd(); } })));
+      wrap.appendChild(field('事由', h('input', { 'aria-label': '事由', placeholder: '例：送貨、跑銀行、拜訪客戶', maxlength: '200', value: lf.reason || '', oninput: function (e) { lf.reason = e.target.value; upd(); } })));
+      wrap.appendChild(field('交通工具', [chipBtns(I.vehicles.concat(['其他']), lf.vehicle, function (v) { lf.vehicle = v; rer(); }),
+        lf.vehicle === '其他' ? h('input', { 'aria-label': '其他交通工具', placeholder: '請打交通工具', maxlength: '50', value: lf.vother || '', oninput: function (e) { lf.vother = e.target.value; upd(); } }) : null]));
+    }
+    show([headBar(I.icon + ' ' + I.label + '申請'), wrap, bar]);
+    upd();
+  }
+
+  function pkCheck() {
+    if (!lf.date) return;
+    var d = lf.date;
+    lf.pkMsg = '檢查中…'; renderLv();
+    call('wp_pkcheck', { date: slash(d) }).then(function (v) {
+      if (lf.date !== d) return;
+      if (!v.ok) { lf.pkMsg = v.error; lf.pkBlock = v.error; }
+      else if (v.late) { lf.pkMsg = v.reason || '超過 3 天要先請主管開放'; lf.pkBlock = '這天要先請主管開放'; lf.pkLate = true; }
+      else if (!v.can) { lf.pkMsg = v.reason || '這天不能補卡'; lf.pkBlock = v.reason || '這天不能補卡'; }
+      else { lf.pkMsg = '✓ 這天可以補卡'; lf.pkBlock = ''; }
+      renderLv();
+    });
+  }
+  function pkOpen() {
+    call('wp_pkopen', { date: slash(lf.date) }).then(function (v) {
+      if (!v.ok) return showErr(v.error || '沒有送出');
+      lf.pkLate = false; lf.pkMsg = v.text || '已請主管開放，開放後 bot 會通知您，再回來補卡。'; renderLv();
+    });
+  }
+
+  function lvSubmit() {
+    var m = lvMissing(); if (m) return showErr(m);
+    var I = lvInfo, p = { kind: lvk, date: slash(lf.date) };
+    if (I.flow === 'gen' || I.flow === 'cal' || I.flow === 'slot') { p.start = lf.start; p.end = lf.end; p.type = lf.type || ''; p.reason = String(lf.reason || '').trim(); p.proof = lf.proof || ''; p.year = lf.year || ''; }
+    if (I.flow === 'punch') { p.ptype = lf.ptype; p.ptime = lf.ph + ':' + lf.pm; p.reason = String(lf.reason || '').trim(); }
+    if (I.flow === 'out') { p.ostart = lf.sh + ':' + lf.sm; p.oback = lf.home ? I.home : lf.bh + ':' + lf.bm; p.place = lf.place; p.reason = lf.reason; p.vehicle = lf.vehicle === '其他' ? lf.vother : lf.vehicle; }
+    var btn = document.querySelector('.bar .btn'); if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
+    call('wp_lvsend', p).then(function (v) {
+      if (!v.ok) {
+        if (btn) { btn.disabled = false; btn.textContent = '確認送出'; }
+        if (v.block === 'late') { lf.pkLate = true; lf.pkBlock = '這天要先請主管開放'; lf.pkMsg = v.error; renderLv(); }
+        if (v.error && /證明檔案過期/.test(v.error)) { lf.proof = ''; lf.proofThumb = null; renderLv(); }
+        if (v.block === 'slot') { lf.date = ''; call('wp_lvinfo', { kind: lvk }).then(function (x) { if (x && x.ok) lvInfo = x; renderLv(); showErr(v.error); }); return; }
+        return showErr(v.error || '沒有送出成功，請再試一次');
+      }
+      apply = null;
+      lvDone = v; renderLv();
+    });
+  }
+
+  function renderLvDone() {
+    show([headBar(lvInfo.icon + ' ' + lvInfo.label + '申請'), h('div', { class: 'wrap' },
+      h('div', { class: 'msg ok', text: '✅ 已送出' }),
+      h('div', { class: 'card' }, h('div', { class: 'pre', text: lvDone.text || '' })),
+      h('p', { class: 'muted', text: '主管審核後，bot 會私訊通知您。最終核准前要撤回' + (lvDone.proofPending ? '、之後要補證明' : '') + '，可以在「我的紀錄」或 bot 那則訊息上按。' }),
+      h('button', { class: 'btn', text: '📒 看我的紀錄', onclick: function () { go('rec'); } }),
+      h('button', { class: 'btn light', text: '回首頁', onclick: function () { go('home'); } }))]);
+  }
+
+  // ── 我的紀錄 ──
+  function renderRec() {
+    loading('我的紀錄');
+    call('wp_rec').then(function (v) {
+      if (view !== 'rec') return;
+      if (!v || !v.ok) return fail((v && v.error) || '讀取失敗，請再試一次。');
+      var wrap = h('div', { class: 'wrap' }, errBox());
+      if (v.partial) wrap.appendChild(h('div', { class: 'msg err', text: v.partial + '，請稍後再看。' }));
+      wrap.appendChild(h('p', { class: 'muted', text: '最近 ' + v.days + ' 天和之後的申請（請假、特休、喪假、補卡、公務外出）。審核結果也會在 bot 私訊通知您。' }));
+      if (!v.items.length) wrap.appendChild(h('div', { class: 'card muted', text: '最近沒有申請。' }));
+      v.items.forEach(function (r) { wrap.appendChild(recCard(r)); });
+      if (v.jz && v.jz.length) {
+        wrap.appendChild(h('h2', { text: '借支' }));
+        v.jz.forEach(function (j) {
+          wrap.appendChild(h('div', { class: 'card' },
+            h('div', { class: 'row' }, h('div', { class: 'label grow', text: '💵 ' + j.id + '　' + money(j.amount) + ' 元' }), h('span', { class: 'st ' + j.tone, text: j.status })),
+            h('div', { class: 'muted', text: j.date + ' 申請' + (j.paid ? '　已還 ' + money(j.paid) + ' 元' : '') + (j.bal ? '　還沒還 ' + money(j.bal) + ' 元' : '') }),
+            j.pay ? h('div', { class: 'wait', text: '還款 ' + money(j.pay.amount) + ' 元：' + j.pay.status }) : null,
+            (j.sign || j.bal) && apply && apply.jz ? h('button', { class: 'btn line', text: j.sign ? '✍️ 去簽收' : '💰 去還款', onclick: function () { go('jz'); } }) : null,
+            j.pdf ? h('button', { class: 'btn line', text: '📄 借支單 PDF', onclick: function () { openUrl(j.pdf); } }) : null));
+        });
+      }
+      show([headBar('📒 我的紀錄'), wrap]);
+    });
+  }
+
+  function recCard(r) {
+    var c = h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('div', { class: 'label grow', text: r.icon + ' ' + r.title }), h('span', { class: 'st ' + r.tone, text: r.status })),
+      r.lines.map(function (l) { return h('div', { class: 'muted', text: l }); }),
+      r.test ? h('div', { class: 'muted', text: '🧪 測試' }) : null,
+      r.bot ? h('div', { class: 'muted', text: '（用表單申請的）' }) : null);
+    var acts = h('div', { class: 'acts' });
+    if (r.proof) acts.appendChild(h('button', { class: 'btn', text: '📎 補證明', onclick: function (e) {
+      var b = e.target;
+      pickProof(function () { b.disabled = true; b.textContent = '上傳中…'; }).then(function (x) {
+        if (!x) { b.disabled = false; b.textContent = '📎 補證明'; return; }
+        b.textContent = '補進申請中…';
+        call('wp_lvproof', { id: r.id, tok: x.tok }).then(function (v) { if (!v.ok) { b.disabled = false; b.textContent = '📎 補證明'; return showErr(v.error); } apply = null; renderRec(); });
+      });
+    } }));
+    if (r.canBack) acts.appendChild(h('button', { class: 'btn', text: '🏁 我回來了', onclick: function () { obBack(r, c); } }));
+    if (r.canWd) acts.appendChild(h('button', { class: 'btn line', text: '↩️ 撤回', onclick: function (e) {
+      var b = e.target;
+      confirmMsg('確定要撤回這筆申請嗎？\n' + r.title, function () {
+        b.disabled = true; b.textContent = '撤回中…';
+        call('wp_lvwd', { kind: r.k, id: r.id }).then(function (v) { if (!v.ok) { b.disabled = false; b.textContent = '↩️ 撤回'; return showErr(v.error); } renderRec(); });
+      });
+    } }));
+    if (acts.childNodes.length) c.appendChild(acts);
+    return c;
+  }
+  function confirmMsg(t, yes) {
+    try { if (tg && tg.showConfirm) return tg.showConfirm(t, function (ok) { if (ok) yes(); }); } catch (e) {}
+    if (window.confirm(t)) yes();
+  }
+  function obBack(r, c) {
+    var box = h('div', { class: 'card' });
+    var hh = '', mm = '';
+    var hrs = []; for (var i = 7; i <= 22; i++) hrs.push(('0' + i).slice(-2));
+    box.appendChild(h('button', { class: 'btn', text: '🏁 剛回到（' + r.now + '）', onclick: function () { send(''); } }));
+    box.appendChild(h('div', { class: 'muted', text: '或選回來的時間：' }));
+    box.appendChild(h('div', { class: 'grid2' }, sel('幾點', hrs.map(function (x) { return { v: x, t: x + ' 點' }; }), '', function (v) { hh = v; }),
+      sel('幾分', ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(function (x) { return { v: x, t: x + ' 分' }; }), '', function (v) { mm = v; })));
+    box.appendChild(h('button', { class: 'btn light', text: '用選的時間登記', onclick: function () { if (!hh || !mm) return showErr('請選幾點幾分'); send(hh + ':' + mm); } }));
+    function send(t) {
+      call('wp_obback', { id: r.id, time: t }).then(function (v) {
+        if (!v.ok) return showErr(v.error);
+        alertMsg('已登記返回時間' + (v.fee ? '。要報油資、車資，請到 bot 那則外出訊息按「🧾 報交通費」。' : ''));
+        renderRec();
+      });
+    }
+    c.appendChild(box);
+  }
+
+  // ── 借支 ──
+  function renderJz(notice) {
+    loading('借支');
+    call('wp_jz').then(function (v) {
+      if (view !== 'jz') return;
+      if (!v || !v.ok) return fail((v && v.error) || '讀取失敗，請再試一次。');
+      var wrap = h('div', { class: 'wrap' }, errBox());
+      if (notice) wrap.appendChild(h('div', { class: 'msg ok', text: notice }));
+      if (!v.live.length) {
+        var amt = h('input', { 'aria-label': '借款金額', type: 'text', inputmode: 'numeric', placeholder: '只打數字，例如 5000' });
+        var b = h('button', { class: 'btn', text: '送出借支', onclick: function () {
+          var n = String(amt.value || '').replace(/[,，\s元]/g, '');
+          if (!/^\d+$/.test(n) || !(+n > 0)) return showErr('請打金額（數字）');
+          if (v.limit && +n > v.limit) return showErr('每次最多借 ' + money(v.limit) + ' 元');
+          confirmMsg('確定要借 ' + money(n) + ' 元嗎？\n送出後由財務和總務撥款，拿到錢時要簽收。', function () {
+            b.disabled = true; b.textContent = '送出中…';
+            call('wp_jzloan', { amount: n }).then(function (r) { if (!r.ok) { b.disabled = false; b.textContent = '送出借支'; return showErr(r.error); } renderJz('✅ 借支 ' + r.id + ' 已送出，財務、總務撥款後 bot 會通知您簽收。'); });
+          });
+        } });
+        wrap.appendChild(field('申請借支', [amt, b], (v.limit ? '每次最多 ' + money(v.limit) + ' 元。' : '') + '不從薪資扣，之後付現金或匯款還。'));
+      }
+      v.live.forEach(function (o) {
+        var c = h('div', { class: 'card' }, h('div', { class: 'pre', text: o.text }));
+        if (o.sign) c.appendChild(h('button', { class: 'btn', text: '✍️ 拿到錢了，去簽收', onclick: function (e) {
+          var b = e.target; b.disabled = true;
+          call('wp_jzsign', { loanId: o.id }).then(function (r) { b.disabled = false; if (!r.ok) return showErr(r.error); openUrl(r.url); });
+        } }));
+        if (o.bal > 0 && !o.pay) {
+          var amt2 = h('input', { 'aria-label': '這次還的金額', type: 'text', inputmode: 'numeric', placeholder: '這次還的金額（數字）' });
+          var pay = function (n) {
+            confirmMsg('這次還 ' + money(n) + ' 元，還完還剩 ' + money(o.bal - n) + ' 元。\n錢請交給總務或匯款，總務和財務確認後才會入帳。', function () {
+              call('wp_jzpay', { loanId: o.id, amount: n }).then(function (r) { if (!r.ok) return showErr(r.error); renderJz('✅ 還款已送出，總務、財務確認收到後會入帳。'); });
+            });
+          };
+          c.appendChild(h('div', { class: 'label', text: '💰 還款' }));
+          c.appendChild(h('button', { class: 'btn light', text: '全部還清 ' + money(o.bal) + ' 元', onclick: function () { pay(o.bal); } }));
+          c.appendChild(amt2);
+          c.appendChild(h('button', { class: 'btn line', text: '還這個金額', onclick: function () {
+            var n = String(amt2.value || '').replace(/[,，\s元]/g, '');
+            if (!/^\d+$/.test(n) || !(+n > 0)) return showErr('請打這次還的金額（數字）');
+            if (+n > o.bal) return showErr('還沒還的只有 ' + money(o.bal) + ' 元');
+            pay(+n);
+          } }));
+        }
+        if (o.pdf) c.appendChild(h('button', { class: 'btn line', text: '📄 借支單 PDF', onclick: function () { openUrl(o.pdf); } }));
+        wrap.appendChild(c);
+      });
+      if (v.live.length) wrap.appendChild(h('p', { class: 'muted', text: '這筆還清後才能再申請新的借支。' }));
+      show([headBar('💵 借支'), wrap]);
+    });
+  }
+
   // ── ?demo=1 假資料 ──
   function demoCall(api, p) {
     return new Promise(function (res) {
@@ -436,10 +833,39 @@
         if (api === 'wp_upload') return res({ ok: true, tok: 'demo' + Math.random(), ocr: p.key === 'passbook' && !p.bank ? { account: '012345678901' } : null });
         if (api === 'wp_submit') { p.items.forEach(function (x) { var it = demoMe.items.filter(function (y) { return y.key === x.key; })[0]; if (it) it.sub = '待確認'; }); return res({ ok: true, message: '（範例）已送人資確認。' }); }
         if (api === 'wp_fix') { demoMe.items.forEach(function (y) { if (y.key === p.key) y.sub = '待確認'; }); return res({ ok: true }); }
+        if (api === 'wp_apply') return res({ ok: true, test: true, jz: true, proof: 1, kinds: [{ k: 'g', label: '請假', icon: '📝' }, { k: 'f', label: '現場特休', icon: '🌴' }, { k: 'o', label: '辦公室特休', icon: '🌴' }, { k: 'd', label: '喪假', icon: '🕯️' }, { k: 'p', label: '補卡', icon: '🕐' }, { k: 'w', label: '公務外出', icon: '🚗' }] });
+        if (api === 'wp_lvinfo') return res(demoInfo[p.kind]);
+        if (api === 'wp_lvup') return res({ ok: true, tok: 'demo' });
+        if (api === 'wp_pkcheck') return res(/-1[0-5]$|\/1[0-5]$/.test(p.date) ? { ok: true, can: false, late: true, reason: '超過 3 天了，要先請主管開放' } : { ok: true, can: true });
+        if (api === 'wp_pkopen') return res({ ok: true, text: '已請主管開放，主管按了會私訊通知您。' });
+        if (api === 'wp_lvsend') return res({ ok: true, text: '📝 請假申請\n📋 ' + (p.type || '特休') + '\n📅 ' + p.date + ' ' + (p.start || p.ostart || p.ptime) + '\n\n狀態：⏳ 已送出，等主管審核', proofPending: !p.proof && p.type === '病假' });
+        if (api === 'wp_rec') return res(demoRec);
+        if (api === 'wp_jz') return res(demoJz);
         res({ ok: true });
       }, 400);
     });
   }
+  var demoPre = [{ k: 'all', label: '全天', s: '08:00', e: '17:00', h: 8 }, { k: 'am', label: '上午', s: '08:00', e: '12:00', h: 4 }, { k: 'pm', label: '下午', s: '13:00', e: '17:00', h: 4 }];
+  var demoTimes = function (st) { var o = [], a = ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30']; return st ? a : a.map(function (t) { var m = t.split(':'); var x = (+m[0]) * 60 + (+m[1]) + 30; return ('0' + Math.floor(x / 60)).slice(-2) + ':' + ('0' + x % 60).slice(-2); }); };
+  var demoInfo = {
+    g: { ok: true, k: 'g', label: '請假', icon: '📝', flow: 'gen', note: '請盡量提前 3 天申請；事後補請有期限。', presets: demoPre, custom: true, starts: demoTimes(true), ends: demoTimes(false), lunch: ['12:00', '13:00'], reasons: [], open: '',
+      types: [{ type: '事假', min: '2026/12/19', max: '2027/12/20', proof: true, noProof: ['遲到'], quick: ['遲到'], hint: '事假最早可以補請到 12/19；提前不到 3 天會標「不合格」', proofHint: '法院傳票、戶政文件這類合理證明' },
+        { type: '病假', min: '2026/12/18', max: '2027/12/20', proof: true, noProof: [], quick: ['看醫生', '身體不舒服'], hint: '病假最早可以補請到 12/18', proofHint: '1 天以內附就診證明' },
+        { type: '公假', min: '2026/12/20', max: '2027/12/20', proof: false, noProof: [], quick: ['公假'], hint: '公假不能選過去的日期', proofHint: '' }] },
+    f: { ok: true, k: 'f', label: '現場特休', icon: '🌴', flow: 'slot', note: '請先和主管、同仁溝通好：每天最多 2 人。', presets: demoPre, custom: true, starts: ['08:00', '10:00', '13:00', '15:00'], ends: ['10:00', '12:00', '15:00', '17:00'], lunch: ['12:00', '13:00'], years: ['2026'], slots: [{ date: '2026/12/24', left: 2 }, { date: '2026/12/26', left: 1 }, { date: '2027/1/3', left: 2 }] },
+    o: { ok: true, k: 'o', label: '辦公室特休', icon: '🌴', flow: 'cal', note: '請先和主管溝通好；沒有特殊原因請提前 3 天申請。', presets: demoPre, custom: true, starts: demoTimes(true), ends: demoTimes(false), lunch: ['12:00', '13:00'], years: ['2025', '2026'], min: '2026/12/6', max: '2027/12/20' },
+    d: { ok: true, k: 'd', label: '喪假', icon: '🕯️', flow: 'gen', note: '請先和主管說一聲。', presets: demoPre, custom: false, starts: [], ends: [], lunch: ['12:00', '13:00'], reasons: ['父母、養父母、繼父母、配偶（8 天）', '祖父母、子女、配偶之父母（6 天）', '曾祖父母、兄弟姊妹、配偶之祖父母（3 天）'], reasonAsk: '請選您和往生者的關係', open: '',
+      types: [{ type: '喪假', min: '2026/12/13', max: '2027/12/20', proof: true, noProof: [], quick: [], hint: '喪假最早可以補請到 12/13', proofHint: '訃聞、死亡證明書或除戶謄本' }] },
+    p: { ok: true, k: 'p', label: '補卡', icon: '🕐', flow: 'punch', min: '2026/12/1', max: '2026/12/20', types: ['上班', '中午下班', '中午上班', '下班', '加班上班', '加班下班'], reasons: ['忘記打卡', '卡機故障', '外出公務'], hours: ['06', '07', '08', '09', '10', '17', '18', '19'], mins: ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'] },
+    w: { ok: true, k: 'w', label: '公務外出', icon: '🚗', flow: 'out', min: '2026/12/17', max: '2027/2/18', vehicles: ['公司車', '自己的機車', '自己的汽車', '大眾運輸', '同事載'], hours: ['08', '09', '10', '11', '13', '14', '15', '16', '17'], mins: ['00', '15', '30', '45'], home: '直接下班', past: 3 }
+  };
+  var demoRec = { ok: true, days: 60, partial: '', items: [
+    { k: 'g', icon: '📝', title: '病假　12/18（五） 08:00–17:00', lines: ['8 小時　看醫生'], status: '⏳ 等主管審核', tone: 'wait', id: 'a1b2c3d4', canWd: true, proof: true },
+    { k: 'w', icon: '🚗', title: '公務外出　12/17（四） 09:00–11:00', lines: ['彰化銀行　跑銀行'], status: '✅ 已核准', tone: 'ok', id: 'b1b2c3d4', canBack: true, now: '10:42' },
+    { k: 'p', icon: '🕐', title: '補卡　12/15（二） 上班 08:00', lines: ['忘記打卡'], status: '✅ 已核准', tone: 'ok' },
+    { k: 'f', icon: '🌴', title: '現場特休　12/10（四） 08:00–17:00', lines: ['8 小時　2026 年度'], status: '❌ 已駁回（現場主管）', tone: 'bad', bot: true }],
+    jz: [{ id: 'JZ2026121601', amount: 3000, date: '2026/12/16', status: '未還清', tone: 'wait', bal: 2000, paid: 1000, pay: null, pdf: '', sign: false }] };
+  var demoJz = { ok: true, limit: 10000, live: [{ id: 'JZ2026121601', amount: 3000, status: '未還清', bal: 2000, paid: 1000, sign: false, pay: null, pdf: '', text: '💵 借支 JZ2026121601\n借款人：王小明\n金額：3,000 元\n\n✅ 財務已撥款\n✅ 總務已撥款\n✍️ 已簽收\n\n已還：1,000 元\n💵 還沒還：2,000 元' }] };
   var demoMe = { ok: true, name: '王小明', tag: '德瑞特／生產', otherDocs: true,
     banks: [['700', '中華郵政'], ['008', '華南銀行'], ['822', '中國信託'], ['004', '臺灣銀行']],
     todos: ['✍️ 人事卡：請看過後簽名', '📢 公告：2 則還沒看（1 則要簽名）', '✍️ 借支：JZ2026122001（1,000 元）已撥款，拿到錢後請簽收'],
