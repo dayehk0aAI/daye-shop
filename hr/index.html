@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>我的資料</title>
+<!--
+  🌐 大葉新進「📋 我的資料」網頁版（Telegram 小程式）
+  bot 的「🌐 網頁版」按鈕開這一頁：hr/?api=<大葉新進 Apps Script /exec>
+  登入：Telegram 給的 initData（Apps Script 驗簽章，用 TG ID 找人），不用帳號密碼
+  資料都向 Apps Script 要（api=wp_me／wp_upload／wp_submit／wp_fix／wp_bot），這一頁不存任何資料
+  ?demo=1：假資料看樣子（不連線）
+-->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; min-width: 0; }
+  body { margin: 0; background: #f3f5f3; color: #17201b;
+    font: 16px/1.55 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  .top { background: #1f6b45; color: #fff; padding: 18px 18px 22px; }
+  .top .tag { font-size: 13px; opacity: .85; }
+  .top h1 { margin: 2px 0 0; font-size: 24px; line-height: 1.25; }
+  .prog { margin-top: 14px; background: rgba(255,255,255,.12); border-radius: 16px; padding: 14px; display: flex; gap: 14px; align-items: center; }
+  .ring { width: 60px; height: 60px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; }
+  .ring span { width: 46px; height: 46px; border-radius: 50%; background: #1f6b45; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+  .prog b { display: block; font-size: 17px; }
+  .prog small { font-size: 13px; opacity: .9; }
+  .wrap { padding: 14px 14px 110px; display: flex; flex-direction: column; gap: 12px; }
+  h2 { margin: 6px 4px 0; font-size: 16px; }
+  .card { background: #fff; border: 1px solid #e2e7e3; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .card.later { background: #fbfaf6; border-style: dashed; border-color: #c9c2a8; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; }
+  .label { font-weight: 700; font-size: 15px; }
+  .muted { color: #5b6660; font-size: 13px; }
+  .bad { color: #b4410c; font-size: 12px; font-weight: 700; }
+  .good { color: #1f6b45; font-size: 12px; font-weight: 700; }
+  .wait { font-size: 12px; color: #a14f05; background: #fdf0e1; border-radius: 99px; padding: 3px 10px; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: #e8f1ec; color: #1f6b45; }
+  button { font: inherit; border: 0; border-radius: 12px; cursor: pointer; }
+  .btn { height: 48px; padding: 0 14px; font-size: 15px; font-weight: 700; background: #1f6b45; color: #fff; }
+  .btn.light { background: #e8f1ec; color: #1f6b45; }
+  .btn.line { background: #fff; color: #1f6b45; border: 1px solid #c9d2cc; height: 40px; font-size: 14px; }
+  .btn.yellow { background: #ffd166; color: #17201b; width: 100%; margin-top: 12px; }
+  .btn:disabled { opacity: .55; }
+  input, select { font: inherit; font-size: 16px; height: 46px; border-radius: 10px; border: 1px solid #c9d2cc; padding: 0 12px; background: #fff; color: #17201b; width: 100%; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid #1f6b45; outline-offset: 1px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .thumbs img, .thumbs .pdf { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e7e3; }
+  .thumbs .pdf { display: flex; align-items: center; justify-content: center; font-size: 12px; color: #5b6660; background: #eef1ef; }
+  .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tools button { height: 64px; background: #fff; border: 1px solid #e2e7e3; color: #17201b; font-size: 15px; font-weight: 700; }
+  .todo { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #e2e7e3; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; }
+  .bar .btn { width: 100%; height: 52px; font-size: 17px; }
+  .msg { white-space: pre-line; border-radius: 12px; padding: 12px; font-size: 14px; }
+  .msg.err { background: #fbe9ea; color: #a12a32; }
+  .msg.ok { background: #e8f1ec; color: #1f6b45; font-weight: 700; }
+  .back { background: none; color: #1f6b45; font-size: 15px; padding: 8px 4px; }
+  .head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 0; }
+  .head h1 { margin: 0; font-size: 22px; }
+  .center { padding: 40px 20px; text-align: center; }
+  .hidden { display: none; }
+  .fixrow { border-top: 1px solid #eef1ef; padding: 12px 0; display: flex; flex-direction: column; gap: 10px; }
+  .fixrow:first-child { border-top: 0; padding-top: 0; }
+  .fixrow:last-child { padding-bottom: 0; }
+  @media (prefers-reduced-motion: no-preference) { .spin { display: inline-block; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } } }
+</style>
+</head>
+<body>
+<div id="app"><div class="center">讀取中，請稍等…</div></div>
+<noscript><div class="center">請從 Telegram 的大葉新進 bot 打開這一頁。</div></noscript>
+<script>
+(function () {
+  'use strict';
+  var DEFAULT_API = 'https://script.google.com/macros/s/AKfycbyF2V5QwwjokuzAScv6362ppZnefbeNjSloTP65PdAGPN7RL2rqu1QL1aWCiUICTQZc-g/exec'; // 大葉新進
+  var q = new URLSearchParams(location.search);
+  var API = String(q.get('api') || '');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(API)) API = DEFAULT_API;   // 只送到 Apps Script
+  var DEMO = q.get('demo') === '1';
+  var tgObj = window.Telegram && window.Telegram.WebApp;
+  var tg = tgObj && tgObj.initData ? tgObj : null;
+  if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+  var app = document.getElementById('app');
+  var FIX_ORDER = ['email', 'mobile', 'address', 'emergency', 'passbook', 'photo', 'idFront', 'idBack', 'route', 'health', 'hygiene', 'dependents'];
+  var me = null;          // wp_me 的結果
+  var view = 'home';
+  var form = {};          // 補件：每一項填的東西 { key: { value, toks:[], thumbs:[], bank, account, rows } }
+  var fixOpen = '';       // 更正：打開哪一項
+  var fixForm = {};
+
+  // ── 小工具 ──
+  function h(tag, attrs) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'text') e.textContent = v;
+      else if (k === 'class') e.className = v;
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : v);
+    });
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      if (Array.isArray(c)) c.forEach(function (x) { if (x) e.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
+      else e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    }
+    return e;
+  }
+  function show(nodes) { app.innerHTML = ''; [].concat(nodes).forEach(function (n) { if (n) app.appendChild(n); }); window.scrollTo(0, 0); }
+  function fail(msg) { show(h('div', { class: 'center' }, h('h2', { text: '沒辦法開啟' }), h('p', { class: 'muted', text: msg }))); }
+  function item(key) { return (me.items || []).filter(function (x) { return x.key === key; })[0]; }
+
+  function call(api, payload) {
+    if (DEMO) return demoCall(api, payload);
+    var body = Object.assign({ api: api, initData: tg ? tg.initData : '' }, payload || {});
+    return fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, error: '網路好像不太穩，請再試一次。' }; });
+  }
+
+  // 照片先縮小（最長邊 1600、JPEG），PDF 直接傳
+  function readFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (file.type === 'application/pdf') {
+        var fr = new FileReader();
+        fr.onload = function () { resolve({ mime: 'application/pdf', data: String(fr.result).split(',')[1], thumb: '' }); };
+        fr.onerror = reject;
+        return fr.readAsDataURL(file);
+      }
+      if (!/^image\//.test(file.type) || /heic|heif/i.test(file.type)) return reject(new Error('請選照片（iPhone 請用「照片圖庫」選，不要選 HEIC 檔）'));
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1600, w = img.naturalWidth, hh = img.naturalHeight, s = Math.min(1, max / Math.max(w, hh));
+        var c = document.createElement('canvas');
+        c.width = Math.round(w * s); c.height = Math.round(hh * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        var d = c.toDataURL('image/jpeg', 0.85);
+        resolve({ mime: 'image/jpeg', data: d.split(',')[1], thumb: d });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('這張照片讀不了，請換一張或直接拍照')); };
+      img.src = url;
+    });
+  }
+
+  // 選檔案 → 上傳 → 回傳 { tok, thumb, ocr }
+  function pick(it, mode, bank, multiple, onStart) {
+    return new Promise(function (resolve) {
+      var inp = h('input', { type: 'file', accept: it.allowPdf ? 'image/*,application/pdf' : 'image/*', multiple: multiple || null });
+      inp.addEventListener('change', function () {
+        var files = Array.prototype.slice.call(inp.files || []);
+        if (!files.length) return resolve([]);
+        if (onStart) onStart();
+        var out = [];
+        var next = function () {
+          var f = files.shift();
+          if (!f) return resolve(out);
+          readFile(f).then(function (r) {
+            return call('wp_upload', { key: it.key, mode: mode, bank: bank || '', mime: r.mime, data: r.data }).then(function (v) {
+              if (!v.ok) throw new Error(v.error || '上傳失敗');
+              out.push({ tok: v.tok, thumb: r.thumb, pdf: r.mime === 'application/pdf', ocr: v.ocr });
+              next();
+            });
+          }).catch(function (e) { alertMsg(e.message || String(e)); resolve(out); });
+        };
+        next();
+      });
+      inp.click();
+    });
+  }
+  function alertMsg(t) { try { if (tg && tg.showAlert) return tg.showAlert(t); } catch (e) {} var b = document.getElementById('toast'); if (b) { b.textContent = t; b.className = 'msg err'; } }
+
+  function thumbs(list) {
+    if (!list || !list.length) return null;
+    return h('div', { class: 'thumbs' }, list.map(function (t) {
+      return t.pdf ? h('div', { class: 'pdf', text: 'PDF' }) : t.thumb ? h('img', { src: t.thumb, alt: '已選的照片' }) : h('div', { class: 'pdf', text: '已選' });
+    }));
+  }
+
+  // ── 載入 ──
+  function load() {
+    if (!DEMO && !tg) return fail('請從 Telegram 的大葉新進 bot 按「🌐 網頁版」打開這一頁。');
+    call('wp_me').then(function (v) {
+      if (!v || !v.ok) return fail((v && v.error) || '讀取失敗，請關掉再打開一次。');
+      me = v;
+      render();
+    });
+  }
+  function render() { if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); renderHome(); }
+  function go(v) { view = v; render(); }
+  function toBot(what) {
+    call('wp_bot', { what: what }).then(function () { try { if (tg) tg.close(); } catch (e) {} if (DEMO) alertMsg('（範例）bot 會傳面板給你，網頁關掉'); });
+  }
+
+  // ── 首頁 ──
+  function renderHome() {
+    var list = me.items.filter(function (x) { return !x.fixOnly; });
+    var ok = list.filter(function (x) { return x.state === 'ok'; }).length;
+    var miss = list.filter(function (x) { return x.state === 'missing' && !x.sub; });
+    var waiting = list.filter(function (x) { return x.sub; });
+    var pct = list.length ? Math.round(ok / list.length * 100) : 100;
+    var top = h('div', { class: 'top' },
+      h('div', { class: 'tag', text: me.tag || '' }),
+      h('h1', { text: me.name + ' 您好' }),
+      h('div', { class: 'prog' },
+        h('div', { class: 'ring', style: 'background: conic-gradient(#ffd166 0 ' + pct + '%, rgba(255,255,255,.25) ' + pct + '% 100%)' }, h('span', { text: ok + '/' + list.length })),
+        h('div', null,
+          h('b', { text: miss.length ? '入職資料還缺 ' + miss.length + ' 項' : waiting.length ? '資料都交了，人資確認中' : '入職資料都齊了' }),
+          h('small', { text: miss.length ? miss.map(function (x) { return x.label; }).join('、') : '要更正資料，請按下面的「更正資料」' }))),
+      miss.length ? h('button', { class: 'btn yellow', onclick: function () { go('fill'); }, text: '一次補交缺的資料' }) : null);
+    var todos = (me.todos || []).length ? [
+      h('h2', { text: '等你處理' }),
+      h('div', { class: 'card' },
+        me.todos.map(function (t) { return h('div', { class: 'todo' }, h('span', { text: t })); }),
+        h('button', { class: 'btn light', onclick: function () { toBot('status'); }, text: '回 bot 處理' }),
+        h('div', { class: 'muted', text: '簽名、公告、借支、補假證明目前還是在 bot 裡按。' }))
+    ] : [];
+    var tools = h('div', { class: 'tools' },
+      h('button', { onclick: function () { go('fix'); }, text: '✏️ 更正資料' }),
+      h('button', { onclick: function () { toBot('status'); }, text: '📋 回 bot 面板' }));
+    show([top, h('div', { class: 'wrap' }, todos, h('h2', { text: '功能' }), tools,
+      h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }))]);
+  }
+
+  // ── 補件 ──
+  function f(key) { return form[key] || (form[key] = { toks: [], thumbs: [], value: '', bank: '', account: '', rows: [['', '', ''], ['', '', '']] }); }
+
+  function textInput(it, store, onChange) {
+    if (it.key === 'emergency') {
+      var g = h('div', { class: 'grid3' });
+      store.rows.forEach(function (r, i) {
+        ['姓名', '關係', '電話'].forEach(function (ph, j) {
+          g.appendChild(h('input', { 'aria-label': '第 ' + (i + 1) + ' 位' + ph, placeholder: ph, value: r[j], inputmode: j === 2 ? 'tel' : null,
+            oninput: function (e) { r[j] = e.target.value; onChange && onChange(); } }));
+        });
+      });
+      return [g, h('div', { class: 'muted', text: '例：王大明／父親／0912345678' })];
+    }
+    var type = it.key === 'email' ? 'email' : it.key === 'mobile' ? 'tel' : 'text';
+    return h('input', { 'aria-label': it.label, type: type, inputmode: it.key === 'mobile' ? 'tel' : null, value: store.value,
+      placeholder: it.key === 'mobile' ? '例如 0912345678' : it.key === 'email' ? '例如 abc@gmail.com' : '請輸入完整地址',
+      oninput: function (e) { store.value = e.target.value; onChange && onChange(); } });
+  }
+  function textValue(it, store) {
+    if (it.key === 'emergency') {
+      return store.rows.filter(function (r) { return r.join('').trim(); }).map(function (r) { return r.map(function (x) { return x.trim(); }).join('／'); }).join('\n');
+    }
+    return String(store.value || '').trim();
+  }
+
+  function bankBlock(it, store, mode, rerender) {
+    var sel = h('select', { 'aria-label': '銀行', onchange: function (e) {
+      store.bank = e.target.value === 'x' ? 'x' : e.target.value; store.toks = []; store.thumbs = []; store.account = ''; rerender();
+    } });
+    sel.appendChild(h('option', { value: '', text: '國泰世華（照片自動讀帳號）', selected: store.bank === '' || null }));
+    (me.banks || []).forEach(function (b) { var v = b[0] + ' ' + b[1]; sel.appendChild(h('option', { value: v, text: v, selected: store.bank === v || null })); });
+    sel.appendChild(h('option', { value: 'x', text: '清單沒有，自己打', selected: store.bank === 'x' || null }));
+    var other = store.bank === 'x' || (store.bank && store.bankTyped);
+    var typed = other ? h('input', { 'aria-label': '銀行代號和名稱', placeholder: '例：700 中華郵政', value: store.bankTyped || '',
+      oninput: function (e) { store.bankTyped = e.target.value; } }) : null;
+    var bankNow = function () { return store.bank === 'x' ? String(store.bankTyped || '').trim() : store.bank; };
+    var shoot = h('button', { class: store.toks.length ? 'btn light' : 'btn', text: store.toks.length ? '✓ 已拍好，按這裡重拍' : '📷 拍存摺有帳號的那一頁',
+      onclick: function () {
+        pick(it, mode, bankNow(), false, function () { shoot.disabled = true; shoot.textContent = store.bank === '' ? '上傳中，讀帳號約 10～20 秒…' : '上傳中…'; }).then(function (r) {
+          if (r.length) {
+            store.toks = [r[r.length - 1].tok]; store.thumbs = [r[r.length - 1]];
+            if (r[r.length - 1].ocr && r[r.length - 1].ocr.account) store.account = r[r.length - 1].ocr.account;
+          }
+          rerender();
+        });
+      } });
+    var acct = h('input', { 'aria-label': '帳號', inputmode: 'numeric', value: store.account, placeholder: store.bank === '' ? '拍照後自動帶入，可以改（12 碼）' : '只打數字',
+      oninput: function (e) { store.account = e.target.value; } });
+    return [h('label', { class: 'muted', text: '銀行' }), sel, typed, shoot, thumbs(store.thumbs),
+      h('label', { class: 'muted', text: store.bank === '' ? '帳號（從照片讀出，請核對）' : '帳號' }), acct];
+  }
+
+  function fileBlock(it, store, mode, rerender) {
+    var multi = it.input === 'files';
+    var b = h('button', { class: store.toks.length ? 'btn light' : 'btn',
+      text: store.toks.length ? (multi ? '＋ 再加一張' : '✓ 已選好，按這裡重選') : (it.allowPdf ? '📷 拍照或選 PDF' : '📷 拍照或選照片'),
+      onclick: function () {
+        pick(it, mode, '', multi, function () { b.disabled = true; b.textContent = '上傳中…'; }).then(function (r) {
+          if (r.length) {
+            if (multi) { r.forEach(function (x) { store.toks.push(x.tok); store.thumbs.push(x); }); }
+            else { store.toks = [r[r.length - 1].tok]; store.thumbs = [r[r.length - 1]]; }
+          }
+          rerender();
+        });
+      } });
+    return [h('div', { class: 'muted', text: it.prompt || '' }), thumbs(store.thumbs), b];
+  }
+
+  function filled(it) {
+    var s = form[it.key];
+    if (!s) return false;
+    if (it.input === 'text') return !!textValue(it, s);
+    if (it.input === 'passbook') return s.toks.length && String(s.account || '').trim();
+    return s.toks.length > 0;
+  }
+
+  function renderFill() {
+    var miss = me.items.filter(function (x) { return !x.fixOnly && x.state === 'missing' && !x.sub; });
+    var done = me.items.filter(function (x) { return !x.fixOnly && (x.state === 'ok' || x.sub); });
+    var now = miss.filter(function (x) { return !x.solo; });
+    var later = miss.filter(function (x) { return x.solo; });
+    var card = function (it) {
+      var s = f(it.key);
+      var c = h('div', { class: 'card' });
+      var fill = function () {
+        c.innerHTML = '';
+        c.appendChild(h('div', { class: 'row' }, h('div', { class: 'label grow', text: it.label }),
+          h('span', { class: filled(it) ? 'good' : 'bad', text: filled(it) ? '填好了' : '還沒交' })));
+        if (it.bot) {
+          c.appendChild(h('div', { class: 'muted', text: '這一項要在 bot 裡用地圖畫路線並手指簽名。' }));
+          c.appendChild(h('button', { class: 'btn light', text: '到 bot 做這一項', onclick: function () { toBot('status'); } }));
+        } else if (it.input === 'text') {
+          [].concat(textInput(it, s, updateBar)).forEach(function (n) { c.appendChild(n); });
+        } else if (it.input === 'passbook') {
+          bankBlock(it, s, 'new', function () { fill(); updateBar(); }).forEach(function (n) { if (n) c.appendChild(n); });
+        } else {
+          fileBlock(it, s, 'new', function () { fill(); updateBar(); }).forEach(function (n) { if (n) c.appendChild(n); });
+        }
+      };
+      fill();
+      return c;
+    };
+    var toast = h('div', { id: 'toast', class: 'hidden' });
+    var info = h('div', { class: 'muted' });
+    var send = h('button', { class: 'btn', text: '送出給人資確認', onclick: submit });
+    var bar = h('div', { class: 'bar' }, info, send);
+    function updateBar() {
+      var n = miss.filter(function (x) { return !x.bot && filled(x); }).length;
+      info.textContent = '已填好 ' + n + '／' + miss.length + ' 項。可以先送填好的，其他的之後再補。';
+      send.disabled = !n;
+    }
+    function submit() {
+      var items = [];
+      miss.forEach(function (it) {
+        if (it.bot || !filled(it)) return;
+        var s = form[it.key];
+        var bank = s.bank === 'x' ? String(s.bankTyped || '').trim() : s.bank;
+        items.push({ key: it.key, value: it.input === 'text' ? textValue(it, s) : '', toks: s.toks, bank: bank, account: s.account });
+      });
+      send.disabled = true; send.textContent = '送出中…';
+      call('wp_submit', { items: items }).then(function (v) {
+        if (!v.ok) {
+          toast.className = 'msg err'; toast.textContent = v.error || '送出失敗';
+          send.textContent = '送出給人資確認'; updateBar(); window.scrollTo(0, 0);
+          return;
+        }
+        form = {};
+        call('wp_me').then(function (m) {
+          if (m && m.ok) me = m;
+          view = 'home'; renderHome();
+          var w = document.querySelector('.wrap');
+          if (w) w.insertBefore(h('div', { class: 'msg ok', text: '✅ 已送出。' + (v.message || '') }), w.firstChild);
+        });
+      });
+    }
+    show([
+      h('div', { class: 'head' }, h('button', { class: 'back', text: '‹ 返回', onclick: function () { go('home'); } }), h('h1', { text: '補交缺的資料' })),
+      h('div', { class: 'wrap' },
+        h('p', { class: 'muted', text: '都在這一頁填，按最下面的「送出」。交齊後會一起送人資確認；健檢、衛生管理課程交了會單獨送。' }),
+        done.length ? h('div', { class: 'chips' }, done.map(function (x) { return h('span', { class: 'chip', text: (x.sub === '待確認' ? '⏳ ' : '✓ ') + x.label + (x.sub === '待確認' ? '（人資確認中）' : x.sub ? '（已交）' : '') }); })) : null,
+        toast,
+        now.map(card),
+        later.length ? h('div', { class: 'card later' }, h('div', { class: 'label', text: '可以晚點交' }), h('div', { class: 'muted', text: '交了會直接單獨送人資，不用等其他項目。' })) : null,
+        later.map(card),
+        miss.length ? null : h('div', { class: 'msg ok', text: '沒有缺的資料了 🎉' })),
+      bar
+    ]);
+    updateBar();
+  }
+
+  // ── 更正 ──
+  function renderFix() {
+    var list = FIX_ORDER.map(item).filter(Boolean);
+    var toast = h('div', { id: 'toast', class: 'hidden' });
+    var box = h('div', { class: 'card' });
+    list.forEach(function (it) {
+      var r = h('div', { class: 'fixrow' });
+      var open = fixOpen === it.key;
+      var cur = it.state === 'missing' ? '還沒交' : it.cur || '已交';
+      var right;
+      if (it.sub) right = h('span', { class: 'wait', text: it.sub === '待確認' ? '人資確認中' : '已交，等交齊' });
+      else if (it.state === 'missing') right = h('button', { class: 'btn line', text: '去補交', onclick: function () { go('fill'); } });
+      else right = h('button', { class: 'btn line', text: open ? '收起' : (it.input === 'text' ? '改' : it.input === 'dependents' ? '改' : '重拍'),
+        onclick: function () { fixOpen = open ? '' : it.key; fixForm = {}; renderFix(); } });
+      r.appendChild(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'label', text: it.fixName || it.label }), h('div', { class: 'muted', text: cur })), right));
+      if (open) {
+        var s = fixForm[it.key] || (fixForm[it.key] = { toks: [], thumbs: [], value: '', bank: '', account: '', rows: [['', '', ''], ['', '', '']] });
+        var again = function () { renderFix(); };
+        if (it.bot) {
+          r.appendChild(h('div', { class: 'muted', text: it.key === 'dependents' ? '眷屬加保要逐位拍健保卡，請在 bot 裡做；總務會計也會收到。' : '路線圖要在 bot 裡用地圖畫並手指簽名。' }));
+          r.appendChild(h('button', { class: 'btn light', text: '到 bot 改這一項', onclick: function () { toBot('fix'); } }));
+        } else {
+          if (it.input === 'text') [].concat(textInput(it, s)).forEach(function (n) { r.appendChild(n); });
+          else if (it.input === 'passbook') bankBlock(it, s, 'fix', again).forEach(function (n) { if (n) r.appendChild(n); });
+          else { r.appendChild(h('div', { class: 'muted', text: '舊的會留著，不會刪掉。' })); fileBlock(it, s, 'fix', again).forEach(function (n) { if (n) r.appendChild(n); }); }
+          var b = h('button', { class: 'btn', text: '送出更正', onclick: function () {
+            var bank = s.bank === 'x' ? String(s.bankTyped || '').trim() : s.bank;
+            b.disabled = true; b.textContent = '送出中…';
+            call('wp_fix', { key: it.key, value: it.input === 'text' ? textValue(it, s) : '', toks: s.toks, bank: bank, account: s.account }).then(function (v) {
+              if (!v.ok) { b.disabled = false; b.textContent = '送出更正'; toast.className = 'msg err'; toast.textContent = v.error || '送出失敗'; window.scrollTo(0, 0); return; }
+              fixOpen = ''; fixForm = {};
+              call('wp_me').then(function (m) { if (m && m.ok) me = m; renderFix(); var t = document.getElementById('toast'); if (t) { t.className = 'msg ok'; t.textContent = '✅ ' + it.label + '已送出，人資確認後會通知您。'; } });
+            });
+          } });
+          r.appendChild(b);
+        }
+      }
+      box.appendChild(r);
+    });
+    if (me.otherDocs) {
+      box.appendChild(h('div', { class: 'fixrow' }, h('div', { class: 'row' },
+        h('div', { class: 'grow' }, h('div', { class: 'label', text: '其它文件（文憑、證書）' }), h('div', { class: 'muted', text: '目前在 bot 裡上傳' })),
+        h('button', { class: 'btn line', text: '到 bot', onclick: function () { toBot('fix'); } }))));
+    }
+    show([
+      h('div', { class: 'head' }, h('button', { class: 'back', text: '‹ 返回', onclick: function () { go('home'); } }), h('h1', { text: '更正資料' })),
+      h('div', { class: 'wrap' }, h('p', { class: 'muted', text: '每一項都看得到目前登記的資料（遮一部分）。送出後，人資確認才會換掉。' }), toast, box)
+    ]);
+  }
+
+  // ── ?demo=1 假資料 ──
+  function demoCall(api, p) {
+    return new Promise(function (res) {
+      setTimeout(function () {
+        if (api === 'wp_me') return res(demoMe);
+        if (api === 'wp_upload') return res({ ok: true, tok: 'demo' + Math.random(), ocr: p.key === 'passbook' && !p.bank ? { account: '012345678901' } : null });
+        if (api === 'wp_submit') { p.items.forEach(function (x) { var it = demoMe.items.filter(function (y) { return y.key === x.key; })[0]; if (it) it.sub = '待確認'; }); return res({ ok: true, message: '（範例）已送人資確認。' }); }
+        if (api === 'wp_fix') { demoMe.items.forEach(function (y) { if (y.key === p.key) y.sub = '待確認'; }); return res({ ok: true }); }
+        res({ ok: true });
+      }, 400);
+    });
+  }
+  var demoMe = { ok: true, name: '王小明', tag: '德瑞特／生產', otherDocs: true,
+    banks: [['700', '中華郵政'], ['008', '華南銀行'], ['822', '中國信託'], ['004', '臺灣銀行']],
+    todos: ['✍️ 人事卡：請看過後簽名', '📢 公告：2 則還沒看（1 則要簽名）', '✍️ 借支：JZ2026122001（1,000 元）已撥款，拿到錢後請簽收'],
+    items: [
+      { key: 'photo', label: '目前照片', group: '照片／證件', input: 'file', state: 'ok', sub: '', prompt: '請拍一張您的近照（大頭照）傳給我' },
+      { key: 'idFront', label: '身份證正面', group: '照片／證件', input: 'file', state: 'ok', sub: '' },
+      { key: 'idBack', label: '身份證反面', group: '照片／證件', input: 'file', state: 'missing', sub: '', prompt: '請拍身份證反面，四個角都要拍進去，不要反光' },
+      { key: 'passbook', label: '存摺（帳號＋照片）', fixName: '存摺', group: '存摺', input: 'passbook', state: 'missing', sub: '' },
+      { key: 'health', label: '健檢資料', group: '健檢／課程', input: 'files', allowPdf: true, solo: true, state: 'missing', sub: '', prompt: '請傳健檢報告（照片或 PDF 都可以，可以傳好幾張）' },
+      { key: 'hygiene', label: '衛生管理課程', group: '健檢／課程', input: 'file', allowPdf: true, solo: true, state: 'ok', sub: '' },
+      { key: 'route', label: '路線圖', group: '其他', input: 'file', state: 'ok', sub: '', bot: true },
+      { key: 'email', label: 'Email', group: '基本資料', input: 'text', state: 'ok', sub: '', cur: 'wa***@gmail.com' },
+      { key: 'mobile', label: '手機', fixName: '手機號碼', group: '基本資料', input: 'text', state: 'ok', sub: '', cur: '0912-***-678' },
+      { key: 'address', label: '地址', fixName: '居住地址', group: '基本資料', input: 'text', state: 'ok', sub: '', cur: '彰化縣溪州鄉綠筍路…' },
+      { key: 'emergency', label: '緊急聯絡人', group: '基本資料', input: 'text', state: 'missing', sub: '' },
+      { key: 'dependents', label: '眷屬加保人數', group: '眷屬', input: 'dependents', fixOnly: true, state: 'ok', sub: '', cur: '目前 1 人', bot: true }
+    ] };
+
+  load();
+})();
+</script>
+</body>
+</html>
