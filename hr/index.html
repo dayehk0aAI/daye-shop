@@ -87,6 +87,31 @@
   .fixrow { border-top: 1px solid #eef1ef; padding: 12px 0; display: flex; flex-direction: column; gap: 10px; }
   .fixrow:first-child { border-top: 0; padding-top: 0; }
   .fixrow:last-child { padding-bottom: 0; }
+  .csc { text-align: left; color: inherit; width: 100%; }
+  .card.hot { border-color: #1f6b45; box-shadow: 0 0 0 1px #1f6b45 inset; }
+  .arrow { color: #5b6660; font-size: 22px; }
+  .docs { display: flex; flex-direction: column; }
+  .docrow { display: flex; gap: 10px; align-items: center; text-align: left; background: none; border-top: 1px solid #eef1ef; border-radius: 0; padding: 12px 0; color: #17201b; min-height: 56px; }
+  .docrow:first-child { border-top: 0; padding-top: 2px; }
+  .ico { width: 34px; height: 34px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; background: #e8f1ec; color: #1f6b45; }
+  .ico.todo { background: #fdf0e1; color: #a14f05; }
+  .ico.sm { width: 26px; height: 26px; font-size: 13px; border-radius: 8px; }
+  .steps { display: flex; gap: 4px; font-size: 12px; }
+  .steps span { flex: 1; text-align: center; padding: 6px 2px; border-radius: 8px; background: #eef1ef; color: #5b6660; }
+  .steps span.on { background: #1f6b45; color: #fff; font-weight: 700; }
+  .steps span.done { background: #e8f1ec; color: #1f6b45; }
+  .pdfbox { display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+  .pdfbox canvas { width: 100%; height: auto; display: block; background: #fff; border: 1px solid #e2e7e3; border-radius: 6px; }
+  .paper { background: #fff; border: 1px solid #e2e7e3; border-radius: 12px; padding: 16px; font-size: 15px; }
+  .checks { display: flex; flex-direction: column; gap: 8px; }
+  .checks label, label.agree { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid #e2e7e3; border-radius: 12px; padding: 12px; font-size: 15px; }
+  .checks label.on { border-color: #1f6b45; }
+  label.agree { background: #fff7e6; border-color: #f5c26b; }
+  .lock { text-align: center; font-size: 13px; color: #a14f05; background: #fdf0e1; border-radius: 10px; padding: 8px; }
+  .msg.wait { background: #fdf0e1; color: #a14f05; }
+  canvas.pad { width: 100%; height: 190px; background: #fff; border: 2px dashed #9aa4b2; border-radius: 12px; touch-action: none; display: block; }
+  .saved { display: flex; gap: 12px; align-items: center; background: #e8f1ec; border-radius: 12px; padding: 10px; }
+  .saved img { width: 120px; height: 44px; object-fit: contain; background: #fff; border-radius: 8px; flex: none; }
   @media (prefers-reduced-motion: no-preference) { .spin { display: inline-block; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } } }
 </style>
 </head>
@@ -210,9 +235,10 @@
       if (!v || !v.ok) return fail((v && v.error) || '讀取失敗，請關掉再打開一次。');
       me = v;
       render();
+      loadCs().then(function () { if (view === 'home' && csOn()) render(); });   // 同意書：另外讀，首頁先出來
     });
   }
-  function render() { if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); renderHome(); }
+  function render() { if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); if (view === 'cs') return renderCs(); if (view === 'csdoc') return renderCsDoc(); if (view === 'cssign') return renderCsSign(); if (view === 'cspdf') return renderCsPdf(); renderHome(); }
   function go(v) { view = v; render(); }
   function toBot(what) {
     call('wp_bot', { what: what }).then(function () { try { if (tg) tg.close(); } catch (e) {} if (DEMO) alertMsg('（範例）bot 會傳面板給你，網頁關掉'); });
@@ -239,12 +265,12 @@
       h('div', { class: 'card' },
         me.todos.map(function (t) { return h('div', { class: 'todo' }, h('span', { text: t })); }),
         h('button', { class: 'btn light', onclick: function () { toBot('status'); }, text: '回 bot 處理' }),
-        h('div', { class: 'muted', text: '簽名、公告目前還是在 bot 裡按；補證明、借支在下面的「我的紀錄」「借支」也可以按。' }))
+        h('div', { class: 'muted', text: csOn() ? '公告目前還是在 bot 裡按；簽名在下面的「同意書」，補證明、借支在「我的紀錄」「借支」也可以按。' : '簽名、公告目前還是在 bot 裡按；補證明、借支在下面的「我的紀錄」「借支」也可以按。' }))
     ] : [];
     var tools = h('div', { class: 'tools' },
       h('button', { onclick: function () { go('fix'); }, text: '✏️ 更正資料' }),
       h('button', { onclick: function () { toBot('status'); }, text: '📋 回 bot 面板' }));
-    show([top, h('div', { class: 'wrap' }, todos, applyBlock(), h('h2', { text: '我的資料' }), tools,
+    show([top, h('div', { class: 'wrap' }, todos, csHomeCard(), applyBlock(), h('h2', { text: '我的資料' }), tools,
       h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }))]);
   }
 
@@ -866,6 +892,280 @@
   }
 
   // ── ?demo=1 假資料 ──
+  // ── ✍️ 同意書（wp_cs…；員工網頁同意書.gs）──
+  var cs = null;          // wp_cs 的結果（null＝還沒讀；off＝沒開放）
+  var csPdf = {};         // 產生過的 PDF（sid|文件名稱 → base64），回上一頁不用再等
+  var csTick = {};        // 確認事項打勾（sid|文件名稱 → [true,false…]）
+  var csBottom = {};      // 看到最後了（sid|文件名稱 → true）
+  var csCur = { sid: '', label: '', id: '' };
+  var pdfLib = null;
+
+  function loadCs() {
+    return call('wp_cs').then(function (v) { cs = v && v.ok ? v : { off: true, error: v && v.error }; return cs; });
+  }
+  function csOn() { return cs && !cs.off; }
+  function csReq(sid) { return ((cs && cs.pending) || []).filter(function (p) { return p.sid === sid; })[0]; }
+  function csDocOf(p, label) { return (p.docs || []).filter(function (d) { return d.label === label; })[0]; }
+  function csLeft(p) { return (p.docs || []).filter(function (d) { return !d.read; }); }
+  function csToSign() { return ((cs && cs.pending) || []).filter(function (p) { return p.status === '待簽名'; }); }
+
+  function csSteps(n) {
+    return h('div', { class: 'steps' }, ['1 一份一份看', '2 簽一次名', '3 Email 回信同意'].map(function (t, i) {
+      return h('span', { class: i + 1 < n ? 'done' : i + 1 === n ? 'on' : '', text: t });
+    }));
+  }
+
+  // 首頁上的同意書卡片
+  function csHomeCard() {
+    if (!csOn()) return null;
+    var sign = csToSign(), other = cs.pending.filter(function (p) { return p.status !== '待簽名'; });
+    if (!sign.length && !other.length && !cs.start && !(cs.signed || []).length) return null;
+    var line, sub, hot = false;
+    if (sign.length) {
+      var all = 0, done = 0;
+      sign.forEach(function (p) { all += p.docs.length; done += p.docs.length - csLeft(p).length; });
+      line = '待簽 ' + all + ' 份'; sub = '已看完 ' + done + '/' + all + '，看完再簽一次名就好'; hot = true;
+    } else if (cs.start) { line = '入職文件還沒簽名'; sub = cs.start.labels.join('、'); hot = true; }
+    else if (other.some(function (p) { return p.status === '待回信'; })) { line = '已簽名，請到 Email 回信「同意」'; sub = '點這裡可以重寄確認信'; hot = true; }
+    else if (other.length) { line = '處理中'; sub = other.map(function (p) { return p.what + '：' + p.status; }).join('、'); }
+    else { line = '都簽好了'; sub = '已簽 ' + cs.signed.length + ' 份，點這裡看'; }
+    return [h('h2', { text: '同意書' }),
+      h('button', { class: 'card csc' + (hot ? ' hot' : ''), onclick: function () { go('cs'); } },
+        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'label', text: line }), h('div', { class: 'muted', text: sub })), h('span', { class: 'arrow', text: '›' })))];
+  }
+
+  function renderCs(notice) {
+    if (!cs) { loading('同意書'); return loadCs().then(function () { if (view === 'cs') renderCs(notice); }); }
+    if (cs.off) return show([headBar('同意書'), h('div', { class: 'wrap' }, h('div', { class: 'msg err', text: cs.error || '同意書網頁版還沒開放，請先用 bot 簽。' }))]);
+    var parts = [];
+    if (notice) parts.push(h('div', { class: 'msg ok', text: notice }));
+    parts.push(errBox());
+    cs.pending.forEach(function (p) {
+      var title = h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'label', text: p.what }), p.reason ? h('div', { class: 'muted', text: '原因：' + p.reason }) : null));
+      if (p.status === '待簽名') {
+        var left = csLeft(p);
+        parts.push(h('h2', { text: '待簽' }), h('div', { class: 'card' }, title, csSteps(left.length ? 1 : 2),
+          h('div', { class: 'docs' }, p.docs.map(function (d, i) {
+            return h('button', { class: 'docrow', onclick: function () { csCur = { sid: p.sid, label: d.label }; go('csdoc'); } },
+              h('span', { class: 'ico' + (d.read ? '' : ' todo'), text: d.read ? '✓' : String(i + 1) }),
+              h('span', { class: 'grow' }, h('span', { class: 'label', text: d.label }), h('br'), h('span', { class: 'muted', text: d.read ? '已看完、同意' : (d.note || '請打開看完') })),
+              h('span', { class: 'arrow', text: '›' }));
+          })),
+          h('button', { class: 'btn', disabled: left.length ? true : null, text: left.length ? '還有 ' + left.length + ' 份沒看完' : '都看完了，去簽名',
+            onclick: function () { csCur = { sid: p.sid }; go('cssign'); } }),
+          h('div', { class: 'muted', text: '簽名會蓋在這幾份文件上所有要您簽名的地方。如不同意以電子方式簽署，請告知人資改用紙本。' })));
+      } else if (p.status === '待回信') {
+        var mb = h('button', { class: 'btn line', text: '📧 重寄確認信', onclick: function () {
+          mb.disabled = true;
+          call('wp_csmail', { sid: p.sid }).then(function (r) { mb.disabled = false; if (!r.ok) return showErr(r.error); renderCs('📧 已重寄到 ' + r.email + '，也看一下垃圾郵件。'); });
+        } });
+        parts.push(h('h2', { text: '等您回信' }), h('div', { class: 'card' }, title, csSteps(3),
+          h('div', { text: '蓋好章的文件已寄到 ' + (p.email || '您的 Email') + '。請打開信，按「回覆」打「同意」寄出，就完成了。' }), mb));
+      } else {
+        parts.push(h('div', { class: 'msg wait', text: '⏳ ' + p.what + '：' + (p.status === '準備中' ? '文件準備中，大約 1 分鐘，好了 bot 也會通知您。' : '簽名收到了，蓋章中，好了會寄到您的 Email（' + (p.email || '') + '）。') }),
+          h('button', { class: 'btn line', text: '🔄 重新整理', onclick: function () { cs = null; renderCs(); } }));
+      }
+    });
+    if (cs.start) {
+      var sb = h('button', { class: 'btn', text: '開始簽入職文件', onclick: function () {
+        if (!cs.start.email) return go('fix');
+        sb.disabled = true; sb.textContent = '準備中…';
+        call('wp_csstart').then(function (r) { if (!r.ok) { sb.disabled = false; sb.textContent = '開始簽入職文件'; return showErr(r.error); } cs = null; renderCs('📄 文件準備中，大約 1 分鐘後就能在這裡看。'); });
+      } });
+      parts.push(h('h2', { text: '入職文件' }), h('div', { class: 'card' }, h('div', { text: '還沒簽名：' + cs.start.labels.join('、') }),
+        cs.start.email ? null : h('div', { class: 'muted', text: '簽好的文件要寄到 Email，請先到「更正資料」填 Email。' }),
+        cs.start.email ? sb : h('button', { class: 'btn light', text: '去填 Email', onclick: function () { go('fix'); } })));
+    }
+    if (!cs.pending.length && !cs.start) parts.push(h('div', { class: 'msg ok', text: '✅ 目前沒有要簽的文件。' }));
+    if ((cs.signed || []).length) {
+      parts.push(h('h2', { text: '已簽' }), h('div', { class: 'card' }, h('div', { class: 'docs' }, cs.signed.map(function (s) {
+        return h('button', { class: 'docrow', onclick: function () { csCur = { id: s.id, label: s.label }; go('cspdf'); } },
+          h('span', { class: 'ico', text: '✓' }),
+          h('span', { class: 'grow' }, h('span', { class: 'label', text: s.label }), h('br'), h('span', { class: 'muted', text: s.day ? s.day + ' 簽' : '點了看 PDF' })),
+          h('span', { class: 'arrow', text: '›' }));
+      }))));
+    }
+    show([headBar('同意書'), h('div', { class: 'wrap' }, parts)]);
+  }
+
+  // PDF 畫成一頁一頁的圖（pdf.js，第一次用才載入）
+  function pdfjs() {
+    if (pdfLib) return Promise.resolve(pdfLib);
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      s.onload = function () {
+        pdfLib = window.pdfjsLib;
+        if (!pdfLib) return reject(new Error('文件檢視器載入失敗'));
+        pdfLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        resolve(pdfLib);
+      };
+      s.onerror = function () { reject(new Error('文件檢視器載入失敗，請檢查網路後再試一次')); };
+      document.head.appendChild(s);
+    });
+  }
+  function drawPdf(box, b64) {
+    return pdfjs().then(function (lib) {
+      var raw = atob(b64), bytes = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      return lib.getDocument({ data: bytes }).promise;
+    }).then(function (pdf) {
+      box.innerHTML = '';
+      var w = Math.max(280, box.clientWidth || 340), dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      var chain = Promise.resolve();
+      for (var n = 1; n <= pdf.numPages; n++) (function (n) {
+        chain = chain.then(function () { return pdf.getPage(n); }).then(function (page) {
+          var v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: w / v1.width * dpr });
+          var c = document.createElement('canvas');
+          c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+          c.setAttribute('aria-label', '第 ' + n + ' 頁');
+          box.appendChild(c);
+          return page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        });
+      })(n);
+      return chain.then(function () { return pdf.numPages; });
+    });
+  }
+
+  function renderCsDoc() {
+    var p = csReq(csCur.sid), d = p && csDocOf(p, csCur.label);
+    if (!p || !d || p.status !== '待簽名') return renderCs();
+    var key = p.sid + '|' + d.label, i = p.docs.indexOf(d);
+    var ticks = csTick[key] || (csTick[key] = d.checks.map(function () { return false; }));
+    var box = h('div', { class: 'pdfbox' }, h('div', { class: 'center' }, h('span', { class: 'spin', text: '⏳' }), ' 文件產生中，大約 10～20 秒…'));
+    var end = h('div', { style: 'height:1px' });
+    var lock = h('div', { class: 'lock' });
+    var agree = h('button', { class: 'btn', text: d.read ? '已同意' : '✅ 我看完了，同意' });
+    var ask = h('button', { class: 'btn line', text: '❓ 我有問題，先問人資' });
+    function upd() {
+      var all = ticks.every(Boolean), bot = !!csBottom[key];
+      lock.textContent = d.read ? '' : !bot ? '請往下看到最後' : !all ? '請把確認事項都打勾' : '';
+      lock.className = lock.textContent ? 'lock' : 'hidden';
+      agree.disabled = d.read || !bot || !all;
+    }
+    var checks = d.checks.length ? [h('h2', { text: '簽名前請逐項確認' }), h('div', { class: 'checks' }, d.checks.map(function (t, j) {
+      var cb = h('input', { type: 'checkbox', class: 'cb', checked: ticks[j] || null, disabled: d.read || null, onchange: function (e) { ticks[j] = e.target.checked; lb.className = ticks[j] ? 'on' : ''; upd(); } });
+      var lb = h('label', { class: ticks[j] ? 'on' : '' }, cb, h('span', { text: t }));
+      return lb;
+    }))] : [];
+    agree.onclick = function () {
+      agree.disabled = true; agree.textContent = '送出中…';
+      call('wp_csread', { sid: p.sid, label: d.label, ticks: ticks }).then(function (r) {
+        if (!r.ok) { agree.textContent = '✅ 我看完了，同意'; upd(); return showErr(r.error); }
+        d.read = true;
+        var nx = csLeft(p)[0];
+        if (nx) { csCur = { sid: p.sid, label: nx.label }; renderCsDoc(); }
+        else { csCur = { sid: p.sid }; go('cssign'); }
+      });
+    };
+    ask.onclick = function () {
+      ask.disabled = true;
+      call('wp_csask', { sid: p.sid, label: d.label }).then(function (r) { ask.disabled = false; if (!r.ok) return showErr(r.error); alertMsg('已通知人資，會有人跟您聯絡。問題解決後，回來按「我看完了，同意」就能繼續。'); });
+    };
+    show([h('div', { class: 'head' }, h('button', { class: 'back', text: '‹ 同意書', onclick: function () { go('cs'); } }), h('span', { class: 'grow' }), h('span', { class: 'chip', text: '第 ' + (i + 1) + ' 份，共 ' + p.docs.length + ' 份' })),
+      h('div', { class: 'head', style: 'padding-top:0' }, h('h1', { text: d.label })),
+      h('div', { class: 'wrap' }, errBox(), d.note ? h('div', { class: 'muted', text: '💡 ' + d.note }) : null, box, end, checks,
+        d.card ? h('button', { class: 'btn line', text: '✏️ 資料有錯，先更正', onclick: function () { go('fix'); } }) : null,
+        d.read ? h('div', { class: 'msg ok', text: '✅ 這一份已看完、同意' }) : null),
+      h('div', { class: 'bar' }, lock, agree, d.read ? null : ask)]);
+    upd();
+    var watch = function () {
+      if (csBottom[key] || !('IntersectionObserver' in window)) { csBottom[key] = true; return upd(); }
+      var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); csBottom[key] = true; upd(); } });
+      io.observe(end);
+    };
+    var got = csPdf[key] ? Promise.resolve({ ok: true, pdf: csPdf[key] }) : call('wp_csdoc', { sid: p.sid, label: d.label });
+    got.then(function (r) {
+      if (view !== 'csdoc' || csCur.label !== d.label) return;
+      if (!r.ok) { box.innerHTML = ''; box.appendChild(h('div', { class: 'msg err', text: r.error || '文件讀不到，請再試一次。' })); return; }
+      csPdf[key] = r.pdf;
+      if (DEMO && r.demo) { box.innerHTML = ''; box.appendChild(h('div', { class: 'paper' }, r.demo.map(function (t) { return h('p', { text: t }); }))); return watch(); }
+      return drawPdf(box, r.pdf).then(watch);
+    }).catch(function (e) { box.innerHTML = ''; box.appendChild(h('div', { class: 'msg err', text: (e && e.message) || '文件顯示失敗，請到 bot 看。' })); });
+  }
+
+  function renderCsSign() {
+    var p = csReq(csCur.sid);
+    if (!p || p.status !== '待簽名' || csLeft(p).length) return renderCs();
+    var useSaved = !!cs.saved && csCur.mode !== 'pad';
+    var agreeCb = h('input', { type: 'checkbox', class: 'cb', id: 'csok' });
+    var send = h('button', { class: 'btn', text: useSaved ? '✅ 確認，用我的簽名' : '送出簽名' });
+    var parts = [errBox(), csSteps(2),
+      h('div', { text: '簽名會自動蓋到這幾份文件上所有要您簽名的地方' + (p.count ? '（共 ' + p.count + ' 處）' : '') + '：' }),
+      h('div', { class: 'card', style: 'gap:4px' }, p.docs.map(function (d) { return h('div', { class: 'row' }, h('span', { class: 'ico sm', text: '✓' }), h('span', { text: d.label })); })),
+      h('label', { class: 'agree' }, agreeCb, h('span', { text: '我已經詳細看過上面的文件，內容正確，同意用下面的簽名簽署。' }))];
+    var pad = null;
+    if (useSaved) {
+      parts.push(h('div', { class: 'saved' }, h('img', { src: cs.saved.img, alt: '您之前的簽名' }), h('div', { class: 'grow' }, h('b', { text: '用您 ' + cs.saved.day + ' 簽的簽名' }), h('div', { class: 'muted', text: '每次都要您自己按確認才會蓋' }))),
+        h('button', { class: 'btn line', text: '✍️ 重新簽名', onclick: function () { csCur.mode = 'pad'; renderCsSign(); } }));
+    } else {
+      pad = sigPad();
+      parts.push(h('div', { class: 'label', text: '請在框框裡用手指簽名' }), pad.el,
+        h('div', { class: 'grid2' }, h('button', { class: 'btn line', text: '重簽', onclick: function () { pad.reset(); } }),
+          cs.saved ? h('button', { class: 'btn line', text: '改用之前的簽名', onclick: function () { csCur.mode = ''; renderCsSign(); } }) : h('span')));
+    }
+    parts.push(h('div', { class: 'muted', text: '送出後會把蓋好章的文件寄到您的 Email' + (p.email ? '（' + p.email + '）' : '') + '，回信「同意」就完成了。' }));
+    send.onclick = function () {
+      if (!agreeCb.checked) return showErr('請先勾選「我已經詳細看過上面的文件…」');
+      var body = { sid: p.sid };
+      if (useSaved) body.saved = true;
+      else { if (!pad.ok()) return showErr('請先在框框裡簽名'); body.sig = pad.png(); }
+      send.disabled = true; send.textContent = '送出中，請稍等…';
+      call('wp_cssign', body).then(function (r) {
+        if (!r.ok) { send.disabled = false; send.textContent = useSaved ? '✅ 確認，用我的簽名' : '送出簽名'; return showErr(r.error); }
+        cs = null; csPdf = {}; view = 'cs';
+        renderCs('✅ 簽名完成！文件正在蓋章，大約 1～2 分鐘後會寄到您的 Email，請打開信按「回覆」，打「同意」寄出就完成了。');
+      });
+    };
+    show([h('div', { class: 'head' }, h('button', { class: 'back', text: '‹ 同意書', onclick: function () { go('cs'); } })),
+      h('div', { class: 'head', style: 'padding-top:0' }, h('h1', { text: '簽名' })),
+      h('div', { class: 'wrap' }, parts), h('div', { class: 'bar' }, send)]);
+    if (pad) pad.reset();
+  }
+
+  // 手指簽名框（跟 bot 的簽名頁一樣：送出前裁掉空白、深藍色）
+  function sigPad() {
+    var INK = '#14286e', c = h('canvas', { class: 'pad', 'aria-label': '簽名框' }), x = c.getContext('2d'), S = [], cur = null, n = 0;
+    function pos(e) { var r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function reset() {
+      var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+      c.width = r.width * d; c.height = r.height * d;
+      if (!x) return;
+      x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, r.width, r.height);
+      x.lineWidth = 2.8; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = INK; x.fillStyle = INK; S = []; n = 0;
+    }
+    c.addEventListener('pointerdown', function (e) { var p = pos(e); cur = [p]; S.push(cur); x.beginPath(); x.arc(p.x, p.y, 1.4, 0, 6.3); x.fill(); try { c.setPointerCapture(e.pointerId); } catch (_) {} e.preventDefault(); });
+    c.addEventListener('pointermove', function (e) { if (!cur) return; var p = pos(e), l = cur[cur.length - 1]; x.beginPath(); x.moveTo(l.x, l.y); x.lineTo(p.x, p.y); x.stroke(); cur.push(p); n++; e.preventDefault(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (k) { c.addEventListener(k, function () { cur = null; }); });
+    function png() {
+      var a = 1e9, b = 1e9, e = -1e9, f = -1e9;
+      S.forEach(function (s) { s.forEach(function (p) { if (p.x < a) a = p.x; if (p.y < b) b = p.y; if (p.x > e) e = p.x; if (p.y > f) f = p.y; }); });
+      var m = 6, w = e - a + m * 2, hh = f - b + m * 2, k = Math.min(3, 1200 / w, 600 / hh), o = document.createElement('canvas');
+      o.width = Math.ceil(w * k); o.height = Math.ceil(hh * k);
+      var g = o.getContext('2d');
+      g.setTransform(k, 0, 0, k, (m - a) * k, (m - b) * k); g.lineWidth = 2.8; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = INK; g.fillStyle = INK;
+      S.forEach(function (s) { g.beginPath(); if (s.length < 2) { g.arc(s[0].x, s[0].y, 1.4, 0, 6.3); g.fill(); return; } g.moveTo(s[0].x, s[0].y); for (var i = 1; i < s.length; i++) g.lineTo(s[i].x, s[i].y); g.stroke(); });
+      return o.toDataURL('image/png');
+    }
+    return { el: c, reset: reset, png: png, ok: function () { return n >= 15; } };
+  }
+
+  function renderCsPdf() {
+    var box = h('div', { class: 'pdfbox' }, h('div', { class: 'center' }, h('span', { class: 'spin', text: '⏳' }), ' 讀取中…'));
+    show([h('div', { class: 'head' }, h('button', { class: 'back', text: '‹ 同意書', onclick: function () { go('cs'); } })),
+      h('div', { class: 'head', style: 'padding-top:0' }, h('h1', { text: csCur.label || '已簽文件' })),
+      h('div', { class: 'wrap' }, box)]);
+    var id = csCur.id;
+    var got = csPdf['id|' + id] ? Promise.resolve({ ok: true, pdf: csPdf['id|' + id] }) : call('wp_cspdf', { id: id });
+    got.then(function (r) {
+      if (view !== 'cspdf' || csCur.id !== id) return;
+      if (!r.ok) { box.innerHTML = ''; box.appendChild(h('div', { class: 'msg err', text: r.error || '文件讀不到' })); return; }
+      csPdf['id|' + id] = r.pdf;
+      if (DEMO && r.demo) { box.innerHTML = ''; box.appendChild(h('div', { class: 'paper' }, r.demo.map(function (t) { return h('p', { text: t }); }))); return; }
+      return drawPdf(box, r.pdf);
+    }).catch(function (e) { box.innerHTML = ''; box.appendChild(h('div', { class: 'msg err', text: (e && e.message) || '文件顯示失敗' })); });
+  }
+
   function demoCall(api, p) {
     return new Promise(function (res) {
       setTimeout(function () {
@@ -882,6 +1182,11 @@
         if (api === 'wp_lvsend') return res({ ok: true, text: '📝 請假申請\n📋 ' + (p.type || '特休') + '\n📅 ' + p.date + ' ' + (p.start || p.ostart || p.ptime) + '\n\n狀態：⏳ 已送出，等主管審核', proofPending: !p.proof && p.type === '病假' });
         if (api === 'wp_rec') return res(demoRec);
         if (api === 'wp_jz') return res(demoJz);
+        if (api === 'wp_cs') return res(demoCs);
+        if (api === 'wp_csdoc' || api === 'wp_cspdf') return res({ ok: true, pdf: 'x', demo: ['（範例內容，正式版會顯示用您的資料產生的 PDF，一頁一頁往下捲。）', '立同意書人王小明同意遵守公司上班時間、請假、打卡等規定。', '公司於辦公室、倉庫及出入口設有監視器，本人知悉並同意。', '因工作接觸之客戶、廠商、價格資料，在職及離職後均不得洩漏。', '立同意書人：＿＿＿＿＿＿（簽完會蓋在這裡）'] });
+        if (api === 'wp_csread') { demoCs.pending[0].docs.forEach(function (d) { if (d.label === p.label) d.read = true; }); return res({ ok: true }); }
+        if (api === 'wp_cssign') { demoCs.pending[0].status = '待回信'; return res({ ok: true }); }
+        if (api === 'wp_csmail') return res({ ok: true, email: 'wa***@gmail.com' });
         res({ ok: true });
       }, 400);
     });
@@ -907,6 +1212,11 @@
     { k: 'f', icon: '🌴', title: '現場特休　12/10（四） 08:00–17:00', lines: ['8 小時　2026 年度'], status: '❌ 已駁回（現場主管）', tone: 'bad', bot: true }],
     jz: [{ id: 'JZ2026121601', amount: 3000, date: '2026/12/16', status: '未還清', tone: 'wait', bal: 2000, paid: 1000, pay: null, pdf: '', sign: false }] };
   var demoJz = { ok: true, limit: 10000, live: [{ id: 'JZ2026121601', amount: 3000, status: '未還清', bal: 2000, paid: 1000, sign: false, pay: null, pdf: '', text: '💵 借支 JZ2026121601\n借款人：王小明\n金額：3,000 元\n\n✅ 財務已撥款\n✅ 總務已撥款\n✍️ 已簽收\n\n已還：1,000 元\n💵 還沒還：2,000 元' }] };
+  var demoCs = { ok: true, start: null, saved: null,
+    pending: [{ sid: 'SDEMO1', what: '同意書', status: '待簽名', reason: '新版本 2026/12/01', count: 3, email: 'wa***@gmail.com', docs: [
+      { label: '員工同意書', note: '上班規定、保險、監視器、工作安全、資安保密五件事。', checks: ['我知道公司有監視器，並同意。', '我會保守公司的客戶、價格和電腦資料。'], read: false },
+      { label: '特休假規範', note: '特休要至少 3 天前用系統申請、每天最多 2 人。', checks: [], read: false }] }],
+    signed: [{ label: '人事卡同意書', day: '2026/03/02', id: 'd1' }, { label: '勞動契約', day: '2026/03/02', id: 'd2' }] };
   var demoMe = { ok: true, name: '王小明', tag: '德瑞特／生產', otherDocs: true,
     banks: [['700', '中華郵政'], ['008', '華南銀行'], ['822', '中國信託'], ['004', '臺灣銀行']],
     todos: ['✍️ 人事卡：請看過後簽名', '📢 公告：2 則還沒看（1 則要簽名）', '✍️ 借支：JZ2026122001（1,000 元）已撥款，拿到錢後請簽收'],
