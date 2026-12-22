@@ -390,7 +390,26 @@ function inbEx(c, r, x, dn, can) {
       h += '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select data-inbsel="hauler"><option value="">選貨運行</option>' + list.map(x => opt(x.name, known ? b.hauler : (b.hauler ? '其他' : ''), x.name + (x.cash ? '（現金）' : '（月結）'))).join('') + '</select>' +
         ((b.hauler && !known) || u.other ? inp('hauler', other, '其他貨運行名稱', '140px') + '<button class="sm" data-inb="saveHauler">存</button>' : '') + '</div>';
     } else h += '<div>' + esc(b.hauler || '還沒選') + '</div>';
-    h += '<div style="margin-top:6px"><button class="sm" data-inb="copy">📋 複製通知訊息</button>' + (b.kind === '整櫃' ? ' <button class="sm" data-inb="copyWu">📋 複製給吳先生</button>' : '') + '</div><div class="mt">貼到 LINE 給貨運行（之後改用 LINE 官方帳號自動發）</div>';
+    if (b.kind === '整櫃') {
+      h += cabinBox(b);
+      if (can || DATA.me.admin) h += '<div class="mt" style="margin-top:6px">約時間（空白＝訊息會請對方回覆可以的時間）</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">' +
+        '<span class="mt">送櫃到大葉</span>' + inp('deliverAt', u.deliverAt !== undefined ? u.deliverAt : b.deliverAt || '', '例如 12/24 08:30', '130px') +
+        '<span class="mt">卸櫃</span>' + inp('unloadAt', u.unloadAt !== undefined ? u.unloadAt : b.unloadAt || '', '例如 12/24 09:00', '130px') +
+        '<button class="sm" data-inb="saveTimes">存時間</button></div>';
+      else if (b.deliverAt || b.unloadAt) h += '<div class="mt" style="margin-top:4px">送櫃 ' + esc(b.deliverAt || '未定') + '・卸櫃 ' + esc(b.unloadAt || '未定') + '</div>';
+    }
+    if (b.lineSent) h += '<div class="mt" style="margin-top:4px">已用 LINE 發：' + esc(b.lineSent) + '</div>';
+    if (u.linePrev) {
+      const p = u.linePrev;
+      h += '<div style="margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px"><div class="mt">要發給 <b style="color:var(--ink)">' + esc(p.to.length ? p.to.join('、') : p.who) + '</b>' + (p.photos ? (p.photoOk ? '（附銷艙單照片 ' + p.photos + ' 張）' : '（照片還沒開放，只發文字）') : '') + '</div>' +
+        '<div style="white-space:pre-wrap;margin-top:4px;font-size:13px">' + esc(p.text) + '</div>' +
+        (p.to.length ? '<div style="display:flex;gap:6px;margin-top:8px"><button class="pri" data-inb="lineSend">' + (u.busy === 'line' ? '<span class="spin"></span>' : '📤 確定發出') + '</button><button class="sm" data-inb="lineCancel">取消</button></div>'
+          : '<div class="wn a" style="margin-top:6px"><span>⚠</span><span>' + esc(p.who) + ' 還沒對上大葉官方 LINE：請他加好友傳一句話，或把大葉官方拉進群組，再到「LINE進貨對象」分頁填對應貨運行</span></div><div style="margin-top:6px"><button class="sm" data-inb="lineCancel">關掉</button></div>') + '</div>';
+    } else if (can || DATA.me.admin) {
+      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + (b.hauler ? '<button class="pri" data-inb="line">' + (u.busy === 'linePrev' ? '<span class="spin"></span>' : '📤 用 LINE 發給 ' + esc(String(b.hauler).replace(/^其他：?/, ''))) + '</button>' : '') +
+        (b.kind === '整櫃' ? '<button class="sm" data-inb="lineWu">📤 LINE 給吳先生</button>' : '') + '</div>';
+    }
+    h += '<div style="margin-top:6px"><button class="sm" data-inb="copy">📋 複製通知訊息</button>' + (b.kind === '整櫃' ? ' <button class="sm" data-inb="copyWu">📋 複製給吳先生</button>' : '') + '</div><div class="mt">LINE 發不出去時，可以複製自己貼</div>';
     return { html: h };
   }
   if (r.id === 'I06') {
@@ -431,6 +450,14 @@ function inbEx(c, r, x, dn, can) {
   }
   return { html: '' };
 }
+// 整櫃：銷艙單照片＋讀出來的櫃資料
+function cabinBox(b) {
+  const k = b.cabin || {}, f = b.cabinFiles || [];
+  if (!f.length && !k.box) return '<div class="mt" style="margin-top:4px">銷艙單還沒到（天旗寄來後會自動存進來）</div>';
+  const li = [k.box && '櫃號 ' + k.box + (k.size ? '（' + k.size + '）' : ''), k.seal && '封條 ' + k.seal, k.deadline && '提領期限 ' + k.deadline.replace(/^\d{4}\//, ''), k.xray && '⚠ 要儀檢'].filter(Boolean);
+  return '<div style="margin-top:6px;padding:6px 8px;background:var(--bg2,#f4f6f8);border-radius:8px"><div style="font-size:13px">' + esc(li.join('・') || '銷艙單已存（照片讀不出櫃號，請打開看）') + '</div>' +
+    (f.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' + f.map((u, i) => '<a href="' + esc(u) + '" target="_blank" rel="noopener"><button class="sm">📎 銷艙單' + (f.length > 1 ? i + 1 : '') + '</button></a>').join('') + '</div>' : '') + '</div>';
+}
 // 盤點人名單：大葉新進的在職人員（生產主管以外的主管和總務不列），第一次用到才去讀
 let COUNTERS = null, countersLoading = false;
 function counterList(c) {
@@ -442,7 +469,7 @@ function counterList(c) {
 function counterSel(c) { const u = ui(c), b = c.inb || {}; if (u.counters) return u.counters; const s = b.counter ? b.counter.split('、').filter(Boolean) : []; return COUNTERS ? s.filter(n => COUNTERS.includes(n)) : s; }
 function openUrl(url) { if (tg) tg.openLink(url); else window.open(url, '_blank'); }
 function inbVal(k) { const el = document.querySelector('[data-inbin="' + k + '"]'); return el ? el.value.trim() : ''; }
-function keepInputs(c) { const u = ui(c); ['summary', 'origin', 'psum', 'amt'].forEach(k => { const el = document.querySelector('[data-inbin="' + k + '"]'); if (el) u[k] = el.value; }); }
+function keepInputs(c) { const u = ui(c); ['summary', 'origin', 'psum', 'amt', 'deliverAt', 'unloadAt'].forEach(k => { const el = document.querySelector('[data-inbin="' + k + '"]'); if (el) u[k] = el.value; }); }
 function copyText(t) {
   const ok = () => toast('已複製，貼到 LINE 就好');
   if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(ok).catch(() => fallback());
@@ -451,7 +478,12 @@ function copyText(t) {
 }
 function notifyText(c, wu) {
   const b = c.inb || {}, r = ruleBy('I04'), x = r ? recR(c, r) : {}, when = x.val ? fval(x.val) : '（時間再約）';
-  if (wu) return '吳先生您好，大葉有一櫃' + (b.origin || '') + (b.box || '') + '要卸櫃，預計 ' + when + ' 到，麻煩您安排，謝謝！';
+  const k = b.cabin || {};
+  if (wu) return '吳先生您好，大葉有一櫃' + (b.origin || '') + (b.box || '') + '要卸櫃' + (k.box ? '（櫃號 ' + k.box + '）' : '') + '，櫃子預計 ' + (b.deliverAt || when) + ' 送到，' + (b.unloadAt ? '卸櫃時間 ' + b.unloadAt : '卸櫃時間麻煩回覆您可以的時間') + '，謝謝！';
+  if (b.kind === '整櫃' && k.box) return ['大葉' + (b.company || '') + '有一櫃要麻煩您領櫃，謝謝！', '・櫃號 ' + k.box + (k.size ? '（' + k.size + '）' : ''), k.bl && '・提單號碼 ' + k.bl,
+    (k.vessel || k.voyage) && '・船名航次 ' + [k.vessel, k.voyage].filter(Boolean).join(' / '), k.seal && '・封條 ' + k.seal, k.cabin && '・銷艙編號 ' + k.cabin,
+    k.deadline && '・提領期限 ' + k.deadline.replace(/^\d{4}\//, ''), k.xray && '⚠ 此票要儀檢', k.contact && '・' + k.contact,
+    b.deliverAt ? '・送櫃到大葉 ' + b.deliverAt : '・送櫃到大葉的時間：麻煩回覆您可以的時間', b.unloadAt && '・卸櫃時間 ' + b.unloadAt + '（請配合這個時間送到）'].filter(Boolean).join('\n');
   return '您好，大葉' + (b.company || '') + '有一批進口貨' + (b.summary ? '：' + b.summary : '') + '，報單 ' + (b.slip || c.po) + '，' + (b.ready ? b.ready + ' 可以領貨' : '') + '，麻煩您 ' + when + ' 來載，謝謝！';
 }
 async function inbCall(c, action, payload, okMsg) {
@@ -471,6 +503,13 @@ async function inbClick(c, t) {
   if (a === 'saveHauler') { const n = inbVal('hauler'); if (!n) { toast('請填貨運行名稱', true); return; } u.other = false; inbCall(c, 'inbSetHauler', { hauler: '其他：' + n }); return; }
   if (a === 'copy') { copyText(notifyText(c, false)); return; }
   if (a === 'copyWu') { copyText(notifyText(c, true)); return; }
+  if (a === 'line' || a === 'lineWu') { const wu = a === 'lineWu', x = ruleBy('I04') ? recR(c, ruleBy('I04')) : {}; u.busy = 'linePrev'; render(); busy++;
+    try { const j = await api('inbLinePreview', { cid: c.id, wu: wu, when: x.val ? fval(x.val) : '' }); u.linePrev = Object.assign(j, { wu: wu, when: x.val ? fval(x.val) : '' }); } catch (e) { toast(e.message, true); } finally { busy--; u.busy = ''; render(); } return; }
+  if (a === 'lineCancel') { u.linePrev = null; render(); return; }
+  if (a === 'saveTimes') { const j = await inbCall(c, 'inbLineTimes', { deliverAt: inbVal('deliverAt'), unloadAt: inbVal('unloadAt') }); if (j) { delete u.deliverAt; delete u.unloadAt; u.linePrev = null; } return; }
+  if (a === 'lineSend') { const p = u.linePrev; if (!p) return; u.busy = 'line'; render();
+    const j = await inbCall(c, 'inbLineSend', { wu: p.wu, when: p.when, text: p.text }); u.busy = '';
+    if (j) { u.linePrev = null; haptic('success'); } render(); return; }
   if (a === 'petty') { const amt = inbVal('amt'), sum = inbVal('psum'); if (!(Number(amt) > 0)) { er('I06', '請填金額（正數）'); return; } if (!sum) { er('I06', '請填摘要'); return; }
     const b = c.inb || {}, vendor = b.kind === '整櫃' ? DATA.inbound.unload.vendor : (b.hauler === '黃先生' ? '貨運黃先生' : '其他');
     u.busy = 'petty'; render();
