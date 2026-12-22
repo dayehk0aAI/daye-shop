@@ -33,6 +33,9 @@
   .grow { flex: 1; }
   .label { font-weight: 700; font-size: 15px; }
   .muted { color: #5b6660; font-size: 13px; }
+  .tip { background: #f3f8f4; border-left: 3px solid #2e7d4f; border-radius: 8px; padding: 8px 10px; margin: 6px 0 8px; font-size: 13px; color: #33403a; }
+  .tip b { display: block; margin-bottom: 2px; color: #1f5b39; }
+  .tip div { line-height: 1.5; }
   .bad { color: #b4410c; font-size: 12px; font-weight: 700; }
   .good { color: #1f6b45; font-size: 12px; font-weight: 700; }
   .wait { font-size: 12px; color: #a14f05; background: #fdf0e1; border-radius: 99px; padding: 3px 10px; white-space: nowrap; }
@@ -290,7 +293,7 @@
       } });
     var acct = h('input', { 'aria-label': '帳號', inputmode: 'numeric', value: store.account, placeholder: store.bank === '' ? '拍照後自動帶入，可以改（12 碼）' : '只打數字',
       oninput: function (e) { store.account = e.target.value; } });
-    return [h('label', { class: 'muted', text: '銀行' }), sel, typed, shoot, thumbs(store.thumbs),
+    return [h('label', { class: 'muted', text: '銀行' }), sel, typed, tipBox('passbook'), shoot, thumbs(store.thumbs),
       h('label', { class: 'muted', text: store.bank === '' ? '帳號（從照片讀出，請核對）' : '帳號' }), acct];
   }
 
@@ -307,7 +310,22 @@
           rerender();
         });
       } });
-    return [h('div', { class: 'muted', text: it.prompt || '' }), thumbs(store.thumbs), b];
+    return [tipBox(it.key) || h('div', { class: 'muted', text: it.prompt || '' }), thumbs(store.thumbs), b];
+  }
+
+  // 📸 照片要怎麼拍（跟 bot 的拍照範本說明一樣）
+  var PHOTO_TIPS = {
+    photo: ['近照（大頭照）請這樣拍', '正面，臉和肩膀都要拍進去', '背景單純，光線夠亮、不要模糊'],
+    idFront: ['身份證正面請這樣拍', '整張拍進去，四個角都要有', '字要清楚、不要反光，手指不要遮到字'],
+    idBack: ['身份證反面（有地址那一面）請這樣拍', '整張拍進去，四個角都要有', '字要清楚、不要反光，手指不要遮到字'],
+    passbook: ['存摺請拍有帳號的那一頁', '帳號、戶名都要看得到，不要反光', '國泰世華會自動讀帳號，其他銀行請自己打帳號'],
+    health: ['健檢報告請這樣拍', '每一頁都要拍，可以傳好幾張，也可以直接傳 PDF', '整頁拍進去，字要清楚'],
+    hygiene: ['衛生管理課程證明請這樣拍', '整張證明拍進去，字要清楚', '照片或 PDF 都可以']
+  };
+  function tipBox(key) {
+    var t = PHOTO_TIPS[key];
+    if (!t) return null;
+    return h('div', { class: 'tip' }, [h('b', { text: '📸 ' + t[0] })].concat(t.slice(1).map(function (x) { return h('div', { text: '・' + x }); })));
   }
 
   function filled(it) {
