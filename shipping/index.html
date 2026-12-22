@@ -367,6 +367,7 @@ function unloadSummary(c, k) { const b = c.inb || {}; return (b.origin || '') + 
 function inbEx(c, r, x, dn, can) {
   const b = c.inb || {}, u = ui(c), opts = DATA.inbound || { haulers: {}, unload: { fees: [] }, handlers: [] };
   const inp = (k, v, ph, w) => '<input data-inbin="' + k + '" value="' + esc(v) + '" placeholder="' + esc(ph || '') + '" style="width:' + (w || '100%') + ';min-height:36px">';
+  const dtInp = (k, v) => '<input type="datetime-local" data-inbin="' + k + '" value="' + esc(toDT(v)) + '" style="width:200px;min-height:36px">';
   const lnk = (u, t) => u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener"><button class="sm">' + t + '</button></a>' : '';
   if (r.id === 'I01') return { html: (b.tax ? '<div class="mt" style="margin-top:4px">' + esc(b.tax) + '</div>' : '') + ((b.pdf || b.tq) ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' + lnk(b.pdf, '📄 報單 PDF') + lnk(b.tq, '📊 天旗報單總表') + '</div>' : '') };
   if (r.id === 'I03') return { html: (b.ready ? '<div class="mt" style="margin-top:4px">可領貨 ' + esc(b.ready) + (b.arrived ? '・實際到貨 ' + esc(b.arrived) : '') + '</div>' : '') + (b.tq ? '<div style="margin-top:4px">' + lnk(b.tq, '📊 天旗報單總表') + '</div>' : '') };
@@ -393,8 +394,8 @@ function inbEx(c, r, x, dn, can) {
     if (b.kind === '整櫃') {
       h += cabinBox(b);
       if (can || DATA.me.admin) h += '<div class="mt" style="margin-top:6px">約時間（空白＝訊息會請對方回覆可以的時間）</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">' +
-        '<span class="mt">送櫃到大葉</span>' + inp('deliverAt', u.deliverAt !== undefined ? u.deliverAt : b.deliverAt || '', '例如 12/24 08:30', '130px') +
-        '<span class="mt">卸櫃</span>' + inp('unloadAt', u.unloadAt !== undefined ? u.unloadAt : b.unloadAt || '', '例如 12/24 09:00', '130px') +
+        '<span class="mt">送櫃到大葉</span>' + dtInp('deliverAt', u.deliverAt !== undefined ? u.deliverAt : b.deliverAt || '') +
+        '<span class="mt">卸櫃</span>' + dtInp('unloadAt', u.unloadAt !== undefined ? u.unloadAt : b.unloadAt || '') +
         '<button class="sm" data-inb="saveTimes">存時間</button></div>';
       else if (b.deliverAt || b.unloadAt) h += '<div class="mt" style="margin-top:4px">送櫃 ' + esc(b.deliverAt || '未定') + '・卸櫃 ' + esc(b.unloadAt || '未定') + '</div>';
     }
@@ -468,6 +469,20 @@ function counterList(c) {
 }
 function counterSel(c) { const u = ui(c), b = c.inb || {}; if (u.counters) return u.counters; const s = b.counter ? b.counter.split('、').filter(Boolean) : []; return COUNTERS ? s.filter(n => COUNTERS.includes(n)) : s; }
 function openUrl(url) { if (tg) tg.openLink(url); else window.open(url, '_blank'); }
+// 送櫃／卸櫃時間：畫面用日期時間選擇器，存成「12/24(四) 08:30」讓訊息好讀
+function toDT(s) {
+  s = String(s || '').trim(); if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return s.slice(0, 16);
+  const m = s.match(/(\d{1,2})\/(\d{1,2})(?:\s*\([^)]*\))?\s+(\d{1,2}):(\d{2})/); if (!m) return '';
+  const p2 = x => String(x).padStart(2, '0'), now = new Date();
+  let y = now.getFullYear(); if (+m[1] < now.getMonth() + 1 - 6) y++;
+  return y + '-' + p2(m[1]) + '-' + p2(m[2]) + 'T' + p2(m[3]) + ':' + m[4];
+}
+function fromDT(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); if (!m) return String(s || '').trim();
+  const wd = '日一二三四五六'[new Date(+m[1], +m[2] - 1, +m[3]).getDay()];
+  return (+m[2]) + '/' + (+m[3]) + '(' + wd + ') ' + m[4] + ':' + m[5];
+}
 function inbVal(k) { const el = document.querySelector('[data-inbin="' + k + '"]'); return el ? el.value.trim() : ''; }
 function keepInputs(c) { const u = ui(c); ['summary', 'origin', 'psum', 'amt', 'deliverAt', 'unloadAt'].forEach(k => { const el = document.querySelector('[data-inbin="' + k + '"]'); if (el) u[k] = el.value; }); }
 function copyText(t) {
@@ -506,7 +521,7 @@ async function inbClick(c, t) {
   if (a === 'line' || a === 'lineWu') { const wu = a === 'lineWu', x = ruleBy('I04') ? recR(c, ruleBy('I04')) : {}; u.busy = 'linePrev'; render(); busy++;
     try { const j = await api('inbLinePreview', { cid: c.id, wu: wu, when: x.val ? fval(x.val) : '' }); u.linePrev = Object.assign(j, { wu: wu, when: x.val ? fval(x.val) : '' }); } catch (e) { toast(e.message, true); } finally { busy--; u.busy = ''; render(); } return; }
   if (a === 'lineCancel') { u.linePrev = null; render(); return; }
-  if (a === 'saveTimes') { const j = await inbCall(c, 'inbLineTimes', { deliverAt: inbVal('deliverAt'), unloadAt: inbVal('unloadAt') }); if (j) { delete u.deliverAt; delete u.unloadAt; u.linePrev = null; } return; }
+  if (a === 'saveTimes') { const j = await inbCall(c, 'inbLineTimes', { deliverAt: fromDT(inbVal('deliverAt')), unloadAt: fromDT(inbVal('unloadAt')) }); if (j) { delete u.deliverAt; delete u.unloadAt; u.linePrev = null; } return; }
   if (a === 'lineSend') { const p = u.linePrev; if (!p) return; u.busy = 'line'; render();
     const j = await inbCall(c, 'inbLineSend', { wu: p.wu, when: p.when, text: p.text }); u.busy = '';
     if (j) { u.linePrev = null; haptic('success'); } render(); return; }
