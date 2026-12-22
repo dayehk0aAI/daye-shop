@@ -113,6 +113,21 @@
   .saved { display: flex; gap: 12px; align-items: center; background: #e8f1ec; border-radius: 12px; padding: 10px; }
   .saved img { width: 120px; height: 44px; object-fit: contain; background: #fff; border-radius: 8px; flex: none; }
   @media (prefers-reduced-motion: no-preference) { .spin { display: inline-block; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } } }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tiles .tile { background: #fff; border: 1px solid #e2e7e3; border-radius: 16px; padding: 12px; text-align: left; color: #17201b; }
+  .tiles .tile b { display: block; font-size: 26px; line-height: 1.15; }
+  .tiles .tile small { color: #5b6660; font-size: 13px; }
+  .tiles .tile.hot b { color: #a14f05; }
+  .tiles .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .pbar { height: 8px; background: #e8f1ec; border-radius: 99px; overflow: hidden; }
+  .pbar i { display: block; height: 100%; background: #1f6b45; border-radius: 99px; }
+  .chip.r { background: #fbe9e3; color: #b4410c; }
+  .chip.o { background: #fdf0e1; color: #a14f05; }
+  .lrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #eef1ef; }
+  .lrow:first-child { border-top: 0; }
+  .big { font-size: 28px; font-weight: 700; }
+  h2 small { font-weight: 400; }
+  details summary { cursor: pointer; color: #1f6b45; font-size: 14px; padding: 4px 0; }
 </style>
 </head>
 <body>
@@ -236,9 +251,10 @@
       me = v;
       render();
       loadCs().then(function () { if (view === 'home' && csOn()) render(); });   // 同意書：另外讀，首頁先出來
+      loadAdm().then(function () { if (view === 'home' && adm) render(); });   // 🛠 管理：有權限的人才會出現按鈕
     });
   }
-  function render() { if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); if (view === 'cs') return renderCs(); if (view === 'csdoc') return renderCsDoc(); if (view === 'cssign') return renderCsSign(); if (view === 'cspdf') return renderCsPdf(); renderHome(); }
+  function render() { if (view === 'adm') return renderAdm(); if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); if (view === 'cs') return renderCs(); if (view === 'csdoc') return renderCsDoc(); if (view === 'cssign') return renderCsSign(); if (view === 'cspdf') return renderCsPdf(); renderHome(); }
   function go(v) { view = v; render(); }
   function toBot(what) {
     call('wp_bot', { what: what }).then(function () { try { if (tg) tg.close(); } catch (e) {} if (DEMO) alertMsg('（範例）bot 會傳面板給你，網頁關掉'); });
@@ -270,7 +286,7 @@
     var tools = h('div', { class: 'tools' },
       h('button', { onclick: function () { go('fix'); }, text: '✏️ 更正資料' }),
       h('button', { onclick: function () { toBot('status'); }, text: '📋 回 bot 面板' }));
-    show([top, h('div', { class: 'wrap' }, todos, csHomeCard(), applyBlock(), h('h2', { text: '我的資料' }), tools,
+    show([top, h('div', { class: 'wrap' }, admCard(), todos, csHomeCard(), applyBlock(), h('h2', { text: '我的資料' }), tools,
       h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }))]);
   }
 
@@ -1166,6 +1182,177 @@
     }).catch(function (e) { box.innerHTML = ''; box.appendChild(h('div', { class: 'msg err', text: (e && e.message) || '文件顯示失敗' })); });
   }
 
+  // ── 🛠 管理（wp_adm_…；只有你和「管理權限」分頁上的主管看得到）──
+  var adm = null, admData = null, admFilter = '全部', admView = 'person', admBusy = {};
+  function loadAdm() {
+    return call('wp_adm_who').then(function (v) { adm = v && v.ok && v.admin ? v : null; return adm; });
+  }
+  function admCard() {
+    if (!adm) return null;
+    return h('button', { class: 'btn', style: 'width:100%', onclick: function () { admData = null; go('adm'); }, text: '🛠 管理（待審核、新進待辦、誰不在…）' });
+  }
+  function admAct(key, btn, api, payload, done) {
+    if (admBusy[key]) return;
+    admBusy[key] = 1; btn.disabled = true; var old = btn.textContent; btn.textContent = '處理中…';
+    call(api, payload).then(function (v) {
+      admBusy[key] = 0;
+      if (!v || !v.ok) { btn.disabled = false; btn.textContent = old; return alertMsg((v && v.error) || '沒有成功，請再試一次'); }
+      btn.textContent = v.text || '好了';
+      if (done) done(v);
+    });
+  }
+  function admSec(id, title, small) { return h('h2', { id: id }, title, small ? h('small', { class: 'muted', text: '　' + small }) : null); }
+  function pbar(pct) { return h('div', { class: 'pbar' }, h('i', { style: 'width:' + Math.max(0, Math.min(100, pct)) + '%' })); }
+  function renderAdm() {
+    if (!admData) {
+      show([headBar('管理'), h('div', { class: 'center', text: '讀取中，請稍等…（大約要 20 秒）' })]);
+      call('wp_adm_home').then(function (v) {
+        if (view !== 'adm') return;
+        if (!v || !v.ok) return show([headBar('管理'), h('div', { class: 'wrap' }, h('div', { class: 'msg err', text: (v && v.error) || '讀取失敗，請再試一次' }))]);
+        admData = v; renderAdm();
+      });
+      return;
+    }
+    var d = admData, hr = d.me.hr;
+    var sees = function (s) { return d.me.secs.indexOf(s) >= 0; };
+    var kinds = ['全部'];
+    d.pend.forEach(function (p) { if (kinds.indexOf(p.kind) < 0) kinds.push(p.kind); });
+    if (kinds.indexOf(admFilter) < 0) admFilter = '全部';
+    var hireLeft = function (x) { return x.hr.concat(x.emp).filter(function (i) { return !i.done; }).length; };
+    var tiles = [];
+    var tile = function (n, label, id, hot) { tiles.push(h('button', { class: 'tile' + (hot ? ' hot' : ''), onclick: function () { var e = document.getElementById(id); if (e) e.scrollIntoView(); } }, h('b', { text: String(n) }), h('small', { text: label }))); };
+    if (sees('待審核')) tile(d.pend.length, '等審核', 'a-pend', d.pend.length > 0);
+    if (sees('新進待辦')) tile(d.hires.length, '新進待辦沒做完', 'a-hire');
+    if (sees('今天誰不在')) tile(d.away.length, '今天不在', 'a-away');
+    if (sees('補件')) tile(d.docs.filter(function (x) { return x.miss.length; }).length, '補件還沒交齊', 'a-docs');
+    if (sees('同意書')) tile(d.signs.length, '同意書還沒簽', 'a-sign');
+    if (sees('借支') && d.loans) tile(money(d.loans.owe), '借支還沒還（元）', 'a-loan');
+    if (sees('公告')) tile(d.notices.reduce(function (s, n) { return s + n.unsigned.length; }, 0), '公告還沒簽', 'a-ann');
+    var body = [h('div', { class: 'muted', text: '今天 ' + d.today + '　' + (hr ? '你看得到全部部門' : '你看得到：' + d.me.depts.join('、')) }),
+      d.partial ? h('div', { class: 'msg wait', text: d.partial }) : null,
+      h('div', { class: 'tiles' }, tiles)];
+
+    if (sees('待審核')) {
+      body.push(admSec('a-pend', '待審核', '同意、退回目前還是在群組或 bot 裡按'));
+      if (kinds.length > 2) body.push(chipBtns(kinds.map(function (k) { return { v: k, t: k === '全部' ? k : k + ' ' + d.pend.filter(function (p) { return p.kind === k; }).length }; }), admFilter, function (v) { admFilter = v; renderAdm(); }, 'row'));
+      var shown = d.pend.filter(function (p) { return admFilter === '全部' || p.kind === admFilter; });
+      body.push(shown.length ? shown.map(function (p) {
+        return h('div', { class: 'card' },
+          h('div', { class: 'row' }, h('span', { class: 'label', text: p.name }), p.dept ? h('span', { class: 'muted', text: p.dept }) : null, h('span', { class: 'chip', text: p.icon + ' ' + p.kind }), h('span', { class: 'grow' })),
+          h('div', { text: p.title }), p.detail ? h('div', { class: 'muted', text: p.detail }) : null,
+          h('div', { class: 'row' }, h('span', { class: 'wait', text: p.status }), h('span', { class: 'muted', text: p.where })));
+      }) : h('div', { class: 'card muted', text: '沒有等審核的 👍' }));
+    }
+
+    if (sees('新進待辦')) {
+      body.push(admSec('a-hire', '新進人員待辦', '入職待辦清單還沒全部完成的'));
+      body.push(d.hires.length ? d.hires.map(function (x) {
+        var items = x.hr.concat(x.emp), got = items.filter(function (i) { return i.done; }).length;
+        var late = x.day > 15 && hireLeft(x);
+        var row = function (i, mine) {
+          var b = !i.done && mine ? h('button', { class: 'btn line', text: '打勾' }) : null;
+          if (b) b.onclick = function () { admAct('t' + x.name + i.t, b, 'wp_adm_tick', { name: x.name, item: i.t }, function () { i.done = true; renderAdm(); }); };
+          return h('div', { class: 'lrow' }, h('span', { class: i.done ? 'good' : 'muted', text: i.done ? '✓' : '○' }), h('span', { class: 'grow' + (i.done ? ' muted' : ''), text: i.t }), b);
+        };
+        var empLeft = x.emp.filter(function (i) { return !i.done; }).length;
+        var nb = empLeft && x.tg ? h('button', { class: 'btn light', text: '私訊提醒他交' }) : null;
+        if (nb) nb.onclick = function () { admAct('h' + x.name, nb, 'wp_adm_nudge', { kind: 'hire', name: x.name }); };
+        return h('div', { class: 'card' },
+          h('div', { class: 'row' }, h('span', { class: 'label', text: x.name }), h('span', { class: 'muted', text: [x.dept, x.co, x.title].filter(Boolean).join(' · ') }), h('span', { class: 'grow' }),
+            h('span', { class: 'chip' + (late ? ' r' : x.day > 1 ? ' o' : ''), text: x.day === 1 ? '今天到職' : '到職第 ' + x.day + ' 天' })),
+          h('div', { class: 'row' }, h('div', { class: 'grow' }, pbar(items.length ? got / items.length * 100 : 100)), h('b', { text: got + '/' + items.length })),
+          x.hr.length ? h('details', { open: x.day <= 3 || null }, h('summary', { text: '你要做的 ' + x.hr.filter(function (i) { return !i.done; }).length + ' 項' }), x.hr.map(function (i) { return row(i, true); })) : null,
+          h('div', { class: 'muted', text: '等他交的' }), x.emp.map(function (i) { return row(i, false); }),
+          nb, !x.tg && empLeft ? h('div', { class: 'muted', text: '他還沒綁定 bot，要當面提醒' }) : null,
+          late ? h('div', { class: 'bad', text: '已經超過入職 15 天還沒做完' }) : null);
+      }) : h('div', { class: 'card muted', text: '新人的待辦都做完了 👍' }));
+    }
+
+    if (sees('今天誰不在')) {
+      body.push(admSec('a-away', '今天誰不在', d.today));
+      body.push(h('div', { class: 'card' }, d.away.length ? d.away.map(function (a) {
+        return h('div', { class: 'lrow' }, h('div', { class: 'grow' }, h('span', { class: 'label', text: a.name }), h('span', { class: 'muted', text: '　' + (a.dept || '') }),
+          h('div', { class: 'muted', text: [a.time, a.back].filter(Boolean).join(' · ') })), h('span', { class: 'chip' + (a.wait ? ' o' : ''), text: a.what + (a.wait ? '（審核中）' : '') }));
+      }) : h('div', { class: 'muted', text: '今天大家都在' })));
+    }
+
+    if (sees('補件')) {
+      body.push(admSec('a-docs', '員工補件進度', '還缺、或人資確認中的'));
+      body.push(d.docs.length ? d.docs.map(function (x) {
+        var nb = x.miss.length && x.tg ? h('button', { class: 'btn light', text: x.nudged ? '今天催過了' : '私訊催一下', disabled: x.nudged ? true : null }) : null;
+        if (nb && !x.nudged) nb.onclick = function () { admAct('d' + x.name, nb, 'wp_adm_nudge', { kind: 'docs', name: x.name }, function () { x.nudged = '剛剛'; }); };
+        return h('div', { class: 'card' },
+          h('div', { class: 'row' }, h('span', { class: 'label', text: x.name }), h('span', { class: 'muted', text: [x.dept, x.start ? x.start + ' 到職' : ''].filter(Boolean).join(' · ') }), h('span', { class: 'grow' }), h('b', { text: x.have + '/' + x.total })),
+          pbar(x.total ? x.have / x.total * 100 : 100),
+          x.miss.length ? h('div', { class: 'chips' }, x.miss.map(function (m) { return h('span', { class: 'chip r', text: '缺 ' + m }); })) : null,
+          x.wait ? h('div', { class: 'muted', text: '⏳ ' + x.wait + ' 項已交，等人資確認' }) : null,
+          nb, x.miss.length && !x.tg ? h('div', { class: 'muted', text: '他還沒綁定 bot，要當面提醒' }) : null);
+      }) : h('div', { class: 'card muted', text: '大家的資料都交齊了 👍' }));
+    }
+
+    if (sees('同意書')) {
+      body.push(admSec('a-sign', '同意書還沒簽', '入職文件、工作項目加簽、年度重簽'));
+      if (d.signs.length) body.push(chipBtns([{ v: 'person', t: '照人看' }, { v: 'doc', t: '照同意書看' }], admView, function (v) { admView = v; renderAdm(); }, 'row'));
+      if (!d.signs.length) body.push(h('div', { class: 'card muted', text: '大家都簽好了 👍' }));
+      else if (admView === 'doc') {
+        var by = {};
+        d.signs.forEach(function (x) { x.docs.forEach(function (doc) { (by[doc] = by[doc] || []).push(x); }); });
+        body.push(Object.keys(by).map(function (doc) {
+          return h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', { class: 'label grow', text: doc }), h('span', { class: 'chip o', text: by[doc].length + ' 人沒簽' })),
+            h('div', { class: 'chips' }, by[doc].map(function (x) { return h('span', { class: 'chip', text: x.name + (x.days ? ' · ' + x.days + ' 天' : ' · ' + x.state) }); })));
+        }));
+      } else body.push(d.signs.map(function (x) {
+        var label = x.cs ? (hr ? '傳給他簽' : '') : '私訊催簽';
+        var nb = label && x.tg ? h('button', { class: 'btn light', text: x.nudged ? '今天催過了' : label, disabled: x.nudged ? true : null }) : null;
+        if (nb && !x.nudged) nb.onclick = function () { admAct('s' + x.name + x.why, nb, 'wp_adm_nudge', { kind: 'sign', name: x.name, cs: !!x.cs }, function () { x.nudged = '剛剛'; }); };
+        return h('div', { class: 'card' },
+          h('div', { class: 'row' }, h('span', { class: 'label', text: x.name }), h('span', { class: 'muted', text: x.dept }), h('span', { class: 'grow' }),
+            h('span', { class: 'chip ' + (x.days >= 7 ? 'r' : 'o'), text: x.days ? x.days + ' 天沒簽' : x.state })),
+          h('div', { class: 'muted', text: x.why + (x.sent ? ' · ' + x.sent + ' 傳給他' : '') + (x.days ? ' · ' + x.state : '') }),
+          h('div', { class: 'chips' }, x.docs.map(function (doc) { return h('span', { class: 'chip r', text: doc }); })),
+          nb, x.cs && !hr ? h('div', { class: 'muted', text: '這份要等人資傳給他簽' }) : null);
+      }));
+    }
+
+    if (sees('借支') && d.loans) {
+      body.push(admSec('a-loan', '借支總覽', hr ? '只有你看得到' : ''));
+      body.push(h('div', { class: 'card' }, h('div', { class: 'muted', text: '還沒還的總共' }), h('div', { class: 'big', text: money(d.loans.owe) + ' 元' }), h('div', { class: 'muted', text: d.loans.people.length + ' 個人' })));
+      if (d.loans.people.length) body.push(h('div', { class: 'card' }, d.loans.people.map(function (l) {
+        return h('div', { class: 'lrow' }, h('div', { class: 'grow' }, h('span', { class: 'label', text: l.name }), h('span', { class: 'muted', text: '　' + (l.dept || '') }),
+          h('div', { class: 'muted', text: '借 ' + money(l.lent) + ' · ' + l.last }), pbar(l.lent ? (l.lent - l.left) / l.lent * 100 : 0)), h('b', { text: '欠 ' + money(l.left) }));
+      })));
+      if (d.loans.recent.length) body.push(h('div', { class: 'card' }, h('div', { class: 'label', text: '最近還款' }), d.loans.recent.map(function (r) {
+        return h('div', { class: 'lrow' }, h('span', { class: 'grow', text: r.name + '　' + r.date }), h('b', { text: money(r.amt) }));
+      })));
+    }
+
+    if (sees('公告')) {
+      body.push(admSec('a-ann', '公告簽收', '最近 60 天'));
+      body.push(d.notices.length ? d.notices.map(function (n) {
+        var signed = n.total - n.unsigned.length;
+        var rb = n.unsigned.length ? h('button', { class: 'btn light', text: '私訊提醒沒簽的 ' + n.unsigned.length + ' 人' }) : null;
+        if (rb) rb.onclick = function () { admAct('a' + n.id, rb, 'wp_adm_remind', { id: n.id }); };
+        return h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', { class: 'label grow', text: n.title }), h('span', { class: 'muted', text: n.date })),
+          h('div', { class: 'row' }, h('span', { class: 'chip', text: n.mode }), h('span', { class: 'muted grow', text: '已簽 ' + signed + '/' + n.total })),
+          pbar(n.total ? signed / n.total * 100 : 100),
+          n.unsigned.length ? h('details', null, h('summary', { text: '還沒簽 ' + n.unsigned.length + ' 人' }), h('div', { class: 'chips' }, n.unsigned.map(function (u) { return h('span', { class: 'chip o', text: u.name }); }))) : h('div', { class: 'good', text: '大家都簽了' }),
+          rb);
+      }) : h('div', { class: 'card muted', text: '最近沒有要簽的公告' }));
+    }
+    body.push(h('button', { class: 'btn line', style: 'width:100%', text: '🔄 重新整理', onclick: function () { admData = null; renderAdm(); } }));
+    var flat = []; (function fl(a) { a.forEach(function (x) { if (Array.isArray(x)) fl(x); else if (x) flat.push(x); }); })(body);
+    show([headBar('管理'), h('div', { class: 'wrap' }, flat)]);
+  }
+  var demoAdm = { ok: true, today: '12/22（二）', partial: '', me: { name: '葉蔓', hr: true, depts: ['全部'], secs: ['待審核', '新進待辦', '今天誰不在', '補件', '同意書', '借支', '公告'] },
+    pend: [{ kind: '請假', icon: '📝', name: '陳志明', dept: '現場', title: '事假　12/26（六） 13:00–17:00', detail: '4 小時', status: '⏳ 等現場主管審核', where: '請到審核群組按' },
+      { kind: '補件', icon: '📎', name: '李宗翰', dept: '', title: '交了 存摺、緊急聯絡人', detail: '12/22（二） 送出', status: '⏳ 等你確認', where: '請到 bot 私訊按確認' }],
+    hires: [{ name: '何品妤', dept: '現場', co: '安達', title: '作業員', start: '12/22（二）', day: 1, tg: true, hr: [{ t: '勞健保資料建立', done: false }, { t: '印章收取', done: false }], emp: [{ t: '新進繳回人事資料（須簽屬）', done: false }, { t: '繳交健檢資料', done: false }] }],
+    away: [{ name: '鄭淑芬', dept: '辦公室', what: '特休', time: '08:00–17:00', back: '' }, { name: '劉建宏', dept: '現場', what: '公務外出', time: '13:30–16:00', back: '還沒按回來' }],
+    docs: [{ name: '王俐婷', dept: '辦公室', start: '12/8（二）', have: 9, total: 12, wait: 0, miss: ['身份證反面', '存摺（帳號＋照片）', '路線圖'], tg: true, nudged: '' }],
+    signs: [{ name: '李宗翰', dept: '現場', why: '入職文件', docs: ['人事卡同意書', '勞動契約'], state: '待簽名', sent: '12/16（三）', days: 6, tg: true }, { name: '周美玲', dept: '辦公室', why: '工作項目加簽（出納）', docs: ['財務保密同意書'], state: '還沒傳給他', sent: '', days: 0, cs: true, tg: true }],
+    loans: { owe: 11000, people: [{ name: '黃俊傑', dept: '現場', lent: 10000, left: 4000, last: '2026/12/10 還 2,000' }], recent: [{ name: '黃俊傑', amt: 2000, date: '2026/12/10' }] },
+    notices: [{ id: 'A1', title: '尾牙時間地點與投票', date: '12/18', mode: '我已閱讀', total: 24, unsigned: [{ name: '許文彬', dept: '現場' }, { name: '周美玲', dept: '辦公室' }] }] };
+
   function demoCall(api, p) {
     return new Promise(function (res) {
       setTimeout(function () {
@@ -1183,6 +1370,11 @@
         if (api === 'wp_rec') return res(demoRec);
         if (api === 'wp_jz') return res(demoJz);
         if (api === 'wp_cs') return res(demoCs);
+        if (api === 'wp_adm_who') return res({ ok: true, admin: true, all: true });
+        if (api === 'wp_adm_home') return res(demoAdm);
+        if (api === 'wp_adm_nudge') return res({ ok: true, text: '已私訊' + p.name + '（範例）' });
+        if (api === 'wp_adm_tick') return res({ ok: true, text: '已打勾（範例）' });
+        if (api === 'wp_adm_remind') return res({ ok: true, text: '已私訊（範例）' });
         if (api === 'wp_csdoc' || api === 'wp_cspdf') return res({ ok: true, pdf: 'x', demo: ['（範例內容，正式版會顯示用您的資料產生的 PDF，一頁一頁往下捲。）', '立同意書人王小明同意遵守公司上班時間、請假、打卡等規定。', '公司於辦公室、倉庫及出入口設有監視器，本人知悉並同意。', '因工作接觸之客戶、廠商、價格資料，在職及離職後均不得洩漏。', '立同意書人：＿＿＿＿＿＿（簽完會蓋在這裡）'] });
         if (api === 'wp_csread') { demoCs.pending[0].docs.forEach(function (d) { if (d.label === p.label) d.read = true; }); return res({ ok: true }); }
         if (api === 'wp_cssign') { demoCs.pending[0].status = '待回信'; return res({ ok: true }); }
