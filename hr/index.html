@@ -36,6 +36,10 @@
   .tip { background: #f3f8f4; border-left: 3px solid #2e7d4f; border-radius: 8px; padding: 8px 10px; margin: 6px 0 8px; font-size: 13px; color: #33403a; }
   .tip b { display: block; margin-bottom: 2px; color: #1f5b39; }
   .tip div { line-height: 1.5; }
+  .tip .linkbtn { background: none; border: 0; padding: 6px 0 2px; color: #1f6b45; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .tip .samples figure { margin: 6px 0 0; }
+  .tip .samples img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid #d6e2da; background: #fff; }
+  .tip .samples figcaption { font-size: 12px; color: #5b6660; margin-top: 2px; }
   .bad { color: #b4410c; font-size: 12px; font-weight: 700; }
   .good { color: #1f6b45; font-size: 12px; font-weight: 700; }
   .wait { font-size: 12px; color: #a14f05; background: #fdf0e1; border-radius: 99px; padding: 3px 10px; white-space: nowrap; }
@@ -322,10 +326,26 @@
     health: ['健檢報告請這樣拍', '每一頁都要拍，可以傳好幾張，也可以直接傳 PDF', '整頁拍進去，字要清楚'],
     hygiene: ['衛生管理課程證明請這樣拍', '整張證明拍進去，字要清楚', '照片或 PDF 都可以']
   };
+  var samples = {};   // 範例照片（wp_sample，跟 bot 傳的一樣），拿過就記著
   function tipBox(key) {
     var t = PHOTO_TIPS[key];
     if (!t) return null;
-    return h('div', { class: 'tip' }, [h('b', { text: '📸 ' + t[0] })].concat(t.slice(1).map(function (x) { return h('div', { text: '・' + x }); })));
+    var pics = h('div', { class: 'samples' });
+    var btn = h('button', { class: 'linkbtn', text: '🖼️ 看範例照片', onclick: function () {
+      if (pics.childNodes.length) { pics.innerHTML = ''; btn.textContent = '🖼️ 看範例照片'; return; }
+      var draw = function (r) {
+        pics.innerHTML = '';
+        if (!r || !r.ok) { btn.disabled = false; btn.textContent = '🖼️ 看範例照片'; pics.appendChild(h('div', { class: 'muted', text: (r && r.error) || '範例照片讀不到，請稍後再試。' })); return; }
+        samples[key] = r;
+        btn.disabled = false; btn.textContent = '收起範例照片';
+        if (!r.images.length) return pics.appendChild(h('div', { class: 'muted', text: '這一項目前沒有範例照片。' }));
+        r.images.forEach(function (im) { pics.appendChild(h('figure', null, h('img', { src: im.src, alt: '範例照片：' + (im.caption || t[0]) }), im.caption ? h('figcaption', { text: '範例：' + im.caption }) : null)); });
+      };
+      if (samples[key]) return draw(samples[key]);
+      btn.disabled = true; btn.textContent = '範例照片讀取中…';
+      call('wp_sample', { key: key }).then(draw);
+    } });
+    return h('div', { class: 'tip' }, [h('b', { text: '📸 ' + t[0] })].concat(t.slice(1).map(function (x) { return h('div', { text: '・' + x }); }), [btn, pics]));
   }
 
   function filled(it) {
@@ -848,6 +868,7 @@
     return new Promise(function (res) {
       setTimeout(function () {
         if (api === 'wp_me') return res(demoMe);
+        if (api === 'wp_sample') return res({ ok: true, images: [{ src: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" rx="12" fill="#e8efe9"/><text x="160" y="108" font-size="20" text-anchor="middle" fill="#2e7d4f">（範例照片）</text></svg>'), caption: '範例照片會跟 bot 傳的一樣' }] });
         if (api === 'wp_upload') return res({ ok: true, tok: 'demo' + Math.random(), ocr: p.key === 'passbook' && !p.bank ? { account: '012345678901' } : null });
         if (api === 'wp_submit') { p.items.forEach(function (x) { var it = demoMe.items.filter(function (y) { return y.key === x.key; })[0]; if (it) it.sub = '待確認'; }); return res({ ok: true, message: '（範例）已送人資確認。' }); }
         if (api === 'wp_fix') { demoMe.items.forEach(function (y) { if (y.key === p.key) y.sub = '待確認'; }); return res({ ok: true }); }
