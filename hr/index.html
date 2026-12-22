@@ -330,22 +330,24 @@
   function tipBox(key) {
     var t = PHOTO_TIPS[key];
     if (!t) return null;
-    var pics = h('div', { class: 'samples' });
-    var btn = h('button', { class: 'linkbtn', text: '🖼️ 看範例照片', onclick: function () {
-      if (pics.childNodes.length) { pics.innerHTML = ''; btn.textContent = '🖼️ 看範例照片'; return; }
-      var draw = function (r) {
-        pics.innerHTML = '';
-        if (!r || !r.ok) { btn.disabled = false; btn.textContent = '🖼️ 看範例照片'; pics.appendChild(h('div', { class: 'muted', text: (r && r.error) || '範例照片讀不到，請稍後再試。' })); return; }
-        samples[key] = r;
-        btn.disabled = false; btn.textContent = '收起範例照片';
-        if (!r.images.length) return pics.appendChild(h('div', { class: 'muted', text: '這一項目前沒有範例照片。' }));
-        r.images.forEach(function (im) { pics.appendChild(h('figure', null, h('img', { src: im.src, alt: '範例照片：' + (im.caption || t[0]) }), im.caption ? h('figcaption', { text: '範例：' + im.caption }) : null)); });
-      };
+    var pics = h('div', { class: 'samples' });   // 範例照片直接顯示（不用按）
+    var draw = function (r) {
+      pics.innerHTML = '';
+      if (!r || !r.ok) {
+        pics.appendChild(h('button', { class: 'linkbtn', text: '範例照片讀不到，按這裡再試一次', onclick: load }));
+        return;
+      }
+      samples[key] = r;
+      r.images.forEach(function (im) { pics.appendChild(h('figure', null, h('img', { src: im.src, alt: '範例照片：' + (im.caption || t[0]) }), h('figcaption', { text: '👆 範例' + (im.caption ? '：' + im.caption : '') }))); });
+    };
+    function load() {
       if (samples[key]) return draw(samples[key]);
-      btn.disabled = true; btn.textContent = '範例照片讀取中…';
-      call('wp_sample', { key: key }).then(draw);
-    } });
-    return h('div', { class: 'tip' }, [h('b', { text: '📸 ' + t[0] })].concat(t.slice(1).map(function (x) { return h('div', { text: '・' + x }); }), [btn, pics]));
+      pics.innerHTML = '';
+      pics.appendChild(h('div', { class: 'muted', text: '範例照片讀取中…' }));
+      call('wp_sample', { key: key }).then(draw, function () { draw(null); });
+    }
+    load();
+    return h('div', { class: 'tip' }, [h('b', { text: '📸 ' + t[0] })].concat(t.slice(1).map(function (x) { return h('div', { text: '・' + x }); }), [pics]));
   }
 
   function filled(it) {
