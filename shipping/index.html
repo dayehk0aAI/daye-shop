@@ -394,7 +394,7 @@ function inbEx(c, r, x, dn, can) {
     if (b.kind === '整櫃') {
       h += cabinBox(b);
       if (can || DATA.me.admin) h += '<div class="mt" style="margin-top:6px">約時間（空白＝訊息會請對方回覆可以的時間）</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">' +
-        '<span class="mt">送櫃到大葉</span>' + dtInp('deliverAt', u.deliverAt !== undefined ? u.deliverAt : b.deliverAt || '') +
+        '<span class="mt">送櫃到大葉</span>' + dtInp('deliverAt', u.deliverAt !== undefined ? u.deliverAt : b.deliverAt || x.val || '') +
         '<span class="mt">卸櫃</span>' + dtInp('unloadAt', u.unloadAt !== undefined ? u.unloadAt : b.unloadAt || '') +
         '<button class="sm" data-inb="saveTimes">存時間</button></div>';
       else if (b.deliverAt || b.unloadAt) h += '<div class="mt" style="margin-top:4px">送櫃 ' + esc(b.deliverAt || '未定') + '・卸櫃 ' + esc(b.unloadAt || '未定') + '</div>';
@@ -492,14 +492,23 @@ function copyText(t) {
   function fallback() { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) { toast('複製不了，請長按自己複製', true); } a.remove(); }
 }
 function notifyText(c, wu) {
-  const b = c.inb || {}, r = ruleBy('I04'), x = r ? recR(c, r) : {}, when = x.val ? fval(x.val) : '（時間再約）';
-  const k = b.cabin || {};
-  if (wu) return '吳先生您好，大葉有一櫃' + (b.origin || '') + (b.box || '') + '要卸櫃' + (k.box ? '（櫃號 ' + k.box + '）' : '') + '，櫃子預計 ' + (b.deliverAt || when) + ' 送到，' + (b.unloadAt ? '卸櫃時間 ' + b.unloadAt : '卸櫃時間麻煩回覆您可以的時間') + '，謝謝！';
-  if (b.kind === '整櫃' && k.box) return ['大葉' + (b.company || '') + '有一櫃要麻煩您領櫃，謝謝！', '・櫃號 ' + k.box + (k.size ? '（' + k.size + '）' : ''), k.bl && '・提單號碼 ' + k.bl,
-    (k.vessel || k.voyage) && '・船名航次 ' + [k.vessel, k.voyage].filter(Boolean).join(' / '), k.seal && '・封條 ' + k.seal, k.cabin && '・銷艙編號 ' + k.cabin,
-    k.deadline && '・提領期限 ' + k.deadline.replace(/^\d{4}\//, ''), k.xray && '⚠ 此票要儀檢', k.contact && '・' + k.contact,
-    b.deliverAt ? '・送櫃到大葉 ' + b.deliverAt : '・送櫃到大葉的時間：麻煩回覆您可以的時間', b.unloadAt && '・卸櫃時間 ' + b.unloadAt + '（請配合這個時間送到）'].filter(Boolean).join('\n');
-  return '您好，大葉' + (b.company || '') + '有一批進口貨' + (b.summary ? '：' + b.summary : '') + '，報單 ' + (b.slip || c.po) + '，' + (b.ready ? b.ready + ' 可以領貨' : '') + '，麻煩您 ' + when + ' 來載，謝謝！';
+  const b = c.inb || {}, r = ruleBy('I04'), x = r ? recR(c, r) : {}, k = b.cabin || {};
+  const co = b.company === '園藝' ? '大葉園藝' : '大葉';
+  if (b.kind === '整櫃' || wu) {
+    const dAt = b.deliverAt || (x.val ? fromDT(x.val) : ''), uAt = b.unloadAt || '';
+    if (wu) return ['吳先生您好，' + co + '有一櫃要卸櫃，麻煩您安排，謝謝！',
+      (k.box ? '・櫃號 ' + k.box + (k.size ? '（' + k.size + '）' : '') : '・櫃號（等銷艙單）' + (b.box ? '，' + b.box : '')) + '，來源 ' + (b.origin || '-'),
+      '・櫃子預計 ' + (dAt || '（時間再約）') + ' 送到大葉',
+      uAt ? '・卸櫃時間 ' + uAt : '・卸櫃時間：麻煩回覆您可以的時間'].join('\n');
+    return [co + '有一櫃要麻煩您領櫃，謝謝！',
+      k.box ? '・櫃號 ' + k.box + (k.size ? '（' + k.size + '）' : '') + (k.more ? '、' + k.more : '') : '・櫃號（等銷艙單）' + (b.box ? '，' + b.box : ''),
+      '・報單 ' + (b.slip || c.po), k.bl && '・提單號碼 ' + k.bl,
+      (k.vessel || k.voyage) && '・船名航次 ' + [k.vessel, k.voyage].filter(Boolean).join(' / '), k.seal && '・封條 ' + k.seal, k.cabin && '・銷艙編號 ' + k.cabin,
+      k.deadline && '・提領期限 ' + k.deadline.replace(/^\d{4}\//, ''), k.xray && '⚠ 此票要儀檢', k.contact && '・' + k.contact,
+      dAt ? '・送櫃到大葉 ' + dAt : '・送櫃到大葉的時間：麻煩回覆您可以的時間', uAt && '・卸櫃時間 ' + uAt + '（請配合這個時間送到）'].filter(Boolean).join('\n');
+  }
+  const when = x.val ? fval(x.val) : '（時間再約）';
+  return '您好，' + co + '有一批進口貨' + (b.summary ? '：' + b.summary : '') + '，報單 ' + (b.slip || c.po) + '，' + (b.ready ? b.ready + ' 可以領貨' : '') + '，麻煩您 ' + when + ' 載到大葉，謝謝！';
 }
 async function inbCall(c, action, payload, okMsg) {
   busy++;
@@ -519,7 +528,7 @@ async function inbClick(c, t) {
   if (a === 'copy') { copyText(notifyText(c, false)); return; }
   if (a === 'copyWu') { copyText(notifyText(c, true)); return; }
   if (a === 'line' || a === 'lineWu') { const wu = a === 'lineWu', x = ruleBy('I04') ? recR(c, ruleBy('I04')) : {}; u.busy = 'linePrev'; render(); busy++;
-    try { const j = await api('inbLinePreview', { cid: c.id, wu: wu, when: x.val ? fval(x.val) : '' }); u.linePrev = Object.assign(j, { wu: wu, when: x.val ? fval(x.val) : '' }); } catch (e) { toast(e.message, true); } finally { busy--; u.busy = ''; render(); } return; }
+    try { const wv = x.val ? ((c.inb || {}).kind === '整櫃' ? fromDT(x.val) : fval(x.val)) : ''; const j = await api('inbLinePreview', { cid: c.id, wu: wu, when: wv }); u.linePrev = Object.assign(j, { wu: wu, when: wv }); } catch (e) { toast(e.message, true); } finally { busy--; u.busy = ''; render(); } return; }
   if (a === 'lineCancel') { u.linePrev = null; render(); return; }
   if (a === 'saveTimes') { const j = await inbCall(c, 'inbLineTimes', { deliverAt: fromDT(inbVal('deliverAt')), unloadAt: fromDT(inbVal('unloadAt')) }); if (j) { delete u.deliverAt; delete u.unloadAt; u.linePrev = null; } return; }
   if (a === 'lineSend') { const p = u.linePrev; if (!p) return; u.busy = 'line'; render();
