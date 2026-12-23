@@ -135,6 +135,20 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
   .cklb{display:block;font-size:11px;color:var(--mut)}
   .ckres button{flex:1;min-height:42px;font-size:15px}
 }
+.dcadj{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--warnbg);border:2px solid var(--yel);border-radius:12px;padding:10px 12px;margin:10px 0}
+.dckpi{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.dckpi div{background:var(--soft);border-radius:10px;padding:8px 12px;flex:1 1 130px}.dckpi b{display:block;font-size:20px}.dckpi span{font-size:12px;color:var(--mut)}
+.dcsave{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:12px 0}
+.dcgrp{border:2px solid var(--ok);border-radius:12px;margin:10px 0;overflow:hidden}.dcgrp.bad{border-color:var(--bad)}
+.dcgh{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:var(--okbg)}.dcgrp.bad .dcgh{background:var(--badbg)}.dcgh input{flex:1 1 160px}
+.dcits{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:1px;background:var(--line)}
+.dcit{background:var(--bg);padding:8px 10px 8px 38px;position:relative;cursor:pointer;font-size:14px}
+.dcit::before{content:"";position:absolute;left:10px;top:10px;width:18px;height:18px;border:2px solid var(--line);border-radius:50%}
+.dcit.s{background:var(--warnbg)}.dcit.s::before{background:var(--yel);border-color:var(--yel)}
+.dch{font-size:16px;margin:16px 0 6px}
+.dcdock{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--ink);color:var(--bg);padding:10px;border-radius:12px;margin-top:10px}.dcdock b{margin-right:auto}.dcdock button{background:transparent;color:var(--bg);border-color:var(--mut)}.dcdock button.pri{background:var(--yel);color:#101418;border-color:var(--yel)}
+.csgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}.cscard{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.cscard h3{margin:0 0 6px;font-size:16px}
+.csrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.csrow:last-child{border:0}.csl{flex:0 0 7em}
+.csread{flex-basis:100%;background:var(--warnbg);border:2px solid var(--yel);border-radius:10px;padding:8px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -161,7 +175,7 @@ const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
 // 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
-const PAGE_VER = '2026-12-23c';
+const PAGE_VER = '2026-12-23d';
 try {
   if (!sessionStorage.getItem('pageVerCheck')) {
     sessionStorage.setItem('pageVerCheck', '1');
@@ -198,7 +212,7 @@ if (tg) {
   tg.ready(); tg.expand();
   document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light';
   tg.onEvent('themeChanged', () => { document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light'; });
-  tg.BackButton.onClick(() => { view = view === 'chk' && CHK && CHK.tw ? 'home' : view === 'chk' || view === 'cnt' ? 'eq' : view === 'eq' ? backView(C(cur)) : 'home'; render(); });
+  tg.BackButton.onClick(() => { view = view === 'decl' ? (DECL && DECL.from === 'eq' && C(cur) ? 'eq' : 'home') : view === 'chk' && CHK && CHK.tw ? 'home' : view === 'chk' || view === 'cnt' ? 'eq' : view === 'eq' ? backView(C(cur)) : 'home'; render(); });
 }
 const haptic = t => { try { tg && tg.HapticFeedback.notificationOccurred(t || 'success'); } catch (e) {} };
 
@@ -319,7 +333,7 @@ function home() {
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (r ? '<span class="badge r">⚠ ' + r + ' 逾期</span>' : '') + (a ? '<span class="badge a">' + a + ' 快到期</span>' : '') + (!r && !a ? '<span class="badge g">✓ 正常</span>' : '') + '</div>' +
       '<div class="mt" style="font-size:13px">' + (next ? (t === INB ? '下一批 ' : '下一櫃 ') + esc(next.code + ' ' + next.port) + '・' + (t === INB ? '可領 ' : 'ETD ') + fd(etdT(next)) + '（' + Math.ceil((etdT(next) - today0()) / D) + ' 天）' : (t === INB ? '沒有待領的貨' : '沒有待出貨的櫃')) + '</div></div>';
   }).join('');
-  if (inP) return noteHtml + ov(true);
+  if (inP) return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button data-declopen>📝 前置報關</button><span class="mt" style="align-self:center">報單來之前：選明細、預估報關單、合併、報關單</span></div>' + noteHtml + ov(true);
   return noteHtml + '<div class="tiles">' + tiles + '</div>';
 }
 
@@ -584,11 +598,13 @@ function det() {
   const P = cnt(c, 'pre'), Q = pc(c), R = cnt(c, 'post');
   let body;
   if (tab === 'prod') body = c.prod.length ? '<div class="mt" style="padding:8px 0">生產數量預設等於出貨數量，對就按確認，不對再改。</div>' + c.prod.slice().sort((a, b) => !!a.by - !!b.by).map(p => prow(c, p)).join('') : '<p class="empty">還沒有品項</p>';
+  else if (tab === 'decl' && isIn(c)) { const tb = c.inb && c.inb.tab; body = '<div style="padding:10px 0">' + (tb ? '<div class="mt">這批的出貨明細分頁 <b>' + esc(tb) + '</b></div><p><button class="pri" data-dcopenb="' + esc(tb) + '">📝 打開前置報關</button></p>' : '<div class="wn a"><span>ℹ</span><span>這批還沒選出貨明細分頁。報單還沒來的批次，可以在進貨面板首頁按「📝 前置報關」直接挑來源表分頁。</span></div><p><button data-declopen>📝 前置報關（挑分頁）</button></p>') + '</div>'; }
+  else if (tab === 'cost' && isIn(c)) body = costBody(c);
   else body = rulesFor(c).filter(r => r.stage === tab).map(r => row(c, r)).join('');
   return (tg ? '' : '<button class="sm" data-back style="margin-bottom:10px">← ' + esc(backView(c) === 'home' ? '進貨面板' : c.type) + '</button>') +
     '<div class="hd"><div><div style="font-size:22px;font-weight:800">' + esc(c.code + ' ' + c.port) + '</div><div class="mt">' + esc((isIn(c) ? [c.inb && c.inb.kind, c.inb && c.inb.company, '報單 ' + c.po, etdT(c) !== null ? '可領 ' + fd(etdT(c)) : '', c.inb && c.inb.arrived ? '到貨 ' + c.inb.arrived : ''] : [c.type, c.po ? 'P/O ' + c.po : '', 'ETD ' + c.etd, c.cutoff ? '結關 ' + cutTxt(c) : '']).filter(Boolean).join('・')) + (isIn(c) && c.inb && c.inb.summary ? '<br>' + esc(c.inb.summary) : '') + '</div><div id="cdt" class="nm" style="font-size:15px;font-weight:700;margin-top:4px" data-id="' + esc(c.id) + '"></div>' + tl(ms(c), c) + '</div><div style="display:flex;gap:8px;align-items:center">' + ring(c, 60) + (isIn(c) ? '' : '<div style="flex:1">' + box(pq(c)) + '</div>') + '</div></div>' +
     warns(c).map(x => '<div class="wn ' + x[0] + '" style="margin-top:8px"><span>⚠</span><span>' + esc(x[1]) + '</span></div>').join('') + key(c) +
-    '<div class="tabs"><button class="tb' + (tab === 'pre' ? ' on' : '') + '" data-tab="pre">' + (isIn(c) ? '到貨前 ' : '前置 ') + P.join('/') + '</button>' + (isIn(c) ? '' : '<button class="tb' + (tab === 'prod' ? ' on' : '') + '" data-tab="prod">生產 ' + Q.join('/') + '</button>') + '<button class="tb' + (tab === 'post' ? ' on' : '') + '" data-tab="post">' + (isIn(c) ? '到貨後 ' : '後置 ') + R.join('/') + '</button></div>' + body;
+    '<div class="tabs">' + (isIn(c) ? '<button class="tb' + (tab === 'decl' ? ' on' : '') + '" data-tab="decl">前置報關</button>' : '') + '<button class="tb' + (tab === 'pre' ? ' on' : '') + '" data-tab="pre">' + (isIn(c) ? '到貨前 ' : '前置 ') + P.join('/') + '</button>' + (isIn(c) ? '' : '<button class="tb' + (tab === 'prod' ? ' on' : '') + '" data-tab="prod">生產 ' + Q.join('/') + '</button>') + '<button class="tb' + (tab === 'post' ? ' on' : '') + '" data-tab="post">' + (isIn(c) ? '到貨後 ' : '後置 ') + R.join('/') + '</button>' + (isIn(c) ? '<button class="tb' + (tab === 'cost' ? ' on' : '') + '" data-tab="cost">計算成本</button>' : '') + '</div>' + body;
 }
 function render() {
   if (!DATA) return;
@@ -596,7 +612,7 @@ function render() {
   $('#seg').hidden = !hasIn();
   $('#seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.panel === (tp ? 'tw' : ip ? 'in' : 'out')));
   $('#ttl').textContent = nm; document.title = nm;
-  $('#app').innerHTML = view === 'chk' ? chkView() : view === 'cnt' ? cntView() : tp && view === 'home' ? twHome() : view === 'eq' ? det() : view === 'cat' ? ov() : home();
+  $('#app').innerHTML = view === 'decl' ? declView() : view === 'chk' ? chkView() : view === 'cnt' ? cntView() : tp && view === 'home' ? twHome() : view === 'eq' ? det() : view === 'cat' ? ov() : home();
   if (tg) view === 'home' ? tg.BackButton.hide() : tg.BackButton.show();
   tick(); phLazy(); window.scrollTo(0, y);
 }
@@ -639,7 +655,11 @@ document.addEventListener('click', e => {
   if (view === 'chk' && chkClick(t)) return;
   if (twPanel() && view === 'home' && twClick(t)) return;
   if (view === 'cnt' && cntClick(t)) return;
+  if ('declopen' in t.dataset) { declOpen('', view === 'eq' ? 'eq' : 'home'); return; }
+  if (t.dataset.dcopenb) { declOpen(t.dataset.dcopenb, 'eq'); return; }
+  if (view === 'decl' && DECL && declClick(t)) return;
   const c = C(cur); if (!c) return;
+  if (view === 'eq' && tab === 'cost' && COST && costClick(c, t)) return;
   if (t.dataset.inb) { inbClick(c, t); return; }
   if (t.dataset.ok) {
     const r = ruleBy(t.dataset.ok), x = rec(c, r), as = t.dataset.as || '', W = who(r, x);
@@ -681,6 +701,7 @@ document.addEventListener('change', async e => {
   if (view === 'chk' && chkChange(el)) return;
   if (view === 'cnt' && cntChange(el)) return;
   const c = C(cur); if (!c) return;
+  if (view === 'eq' && tab === 'cost' && COST && await costChange(c, el)) return;
   if (el.dataset.inbsel) { inbChange(c, el); return; }
   if (el.dataset.asRule) { const r = ruleBy(el.dataset.asRule), x = rec(c, r); optimistic(c, () => { x.assign = el.value === r.w1 ? '' : el.value; }, 'assign', { cid: c.id, rid: r.id, name: el.value }, '已指派給 ' + el.value); return; }
   if (el.dataset.up && el.files[0]) {
@@ -967,6 +988,286 @@ async function ckSubmit() {
   try { const j = await api(ckA('inbCheckSubmit'), { cid: CHK.cid }); const c = C(CHK.cid); if (c && j.container) Object.assign(c, j.container); CHK.submitted = true; CHK.can = !!DATA.me.admin; boom('驗貨完成'); if (j.msg) toast(j.msg); }
   catch (e) { toast(e.message, true); haptic('error'); }
   finally { busy--; CHK.subbing = false; render(); }
+}
+
+// ===== 前置報關（報單來之前：選明細 → 預估報關單 → 合併 → 報關單）、計算成本（每批的分頁） =====
+let DECL = null;   // { tab, from, loading, items, map, st:{fx,fee,groups,single,prices}, can, step, sel:{}, hist:[], dirty, saving, saved, mapUrl, tabs }
+const dcNum = v => { const n = Number(String(v ?? '').replace(/[,，\s]/g, '')); return v === '' || v == null || !isFinite(n) ? '' : n; };
+const dcPct = r => r === '' || r == null ? '—' : (Math.round(r * 1000) / 10) + '%';
+const dcN0 = n => n === '' || n == null ? '' : Math.round(Number(n)).toLocaleString('en-US');
+const dcN2 = n => n === '' || n == null ? '' : (Math.round(Number(n) * 100) / 100).toLocaleString('en-US');
+async function declOpen(tabName, from) {
+  DECL = { tab: tabName || '', from: from || 'home', step: tabName ? 2 : 1, sel: {}, hist: [], loading: !tabName };
+  view = 'decl'; render(); window.scrollTo(0, 0);
+  if (!tabName) { try { const j = await api('inbDeclTabs'); DECL.tabs = j.tabs; } catch (e) { toast(e.message, true); } DECL.loading = false; render(); return; }
+  declLoad(tabName);
+}
+async function declLoad(tabName) {
+  DECL.tab = tabName; DECL.loading = true; render();
+  try {
+    const j = await api('inbDeclLoad', { tab: tabName });
+    const s = j.state || {};
+    Object.assign(DECL, { items: j.items, map: j.map, can: j.can, mapUrl: j.mapUrl, loading: false, dirty: false, saved: '', sel: {}, hist: [],
+      st: { fx: s.fx || j.fxDefault, fee: s.fee || '', groups: s.groups || null, single: s.single || [], prices: s.prices || {} } });
+    if (!DECL.st.groups) declSuggest();
+    if (DECL.step < 2) DECL.step = 2;
+  } catch (e) { DECL.loading = false; toast(e.message, true); }
+  render();
+}
+const dcMap = it => (DECL.map || {})[it.code] || null;
+const dcUsd = it => { const p = DECL.st.prices[it.key]; if (p !== undefined && p !== '') return Number(p); const m = dcMap(it); return m && m.usd !== '' ? m.usd : ''; };
+/** 建議組：對照表有填「合併類別」的照類別，沒填的照 稅則＋稅率；只有一項的放單獨報；對照表沒填的不動 */
+function declSuggest() {
+  const g = {}, single = [];
+  DECL.items.forEach(it => { const m = dcMap(it); if (!m || (!m.hs && m.rate === '' && !m.cat)) return; const k = m.cat ? 'c:' + m.cat : m.hs + '|' + m.rate; (g[k] = g[k] || { name: m.en, keys: [] }).keys.push(it.key); });
+  const groups = []; let n = 1;
+  Object.values(g).forEach(x => { if (x.keys.length > 1) groups.push({ id: n++, name: x.name, keys: x.keys }); else single.push(x.keys[0]); });
+  DECL.st.groups = groups; DECL.st.single = single;
+}
+const dcGroupOf = k => DECL.st.groups.find(g => g.keys.includes(k));
+function dcLines() {
+  const by = {}; DECL.items.forEach(it => by[it.key] = it);
+  const fx = Number(DECL.st.fx) || 0;
+  const one = (name, keys) => {
+    const its = keys.map(k => by[k]).filter(Boolean); if (!its.length) return null;
+    const ms = its.map(dcMap), m0 = ms.find(m => m && (m.hs || m.rate !== '')) || {};
+    const rates = new Set(ms.map(m => m && m.rate !== '' ? m.rate : '?')), hss = new Set(ms.map(m => m && m.hs ? m.hs : '?'));
+    let qty = 0, pk = 0, nw = 0, cif = 0;
+    its.forEach(it => { qty += +it.qty || 0; pk += +it.pk || 0; nw += +it.nw || 0; const u = dcUsd(it); if (u !== '') cif += (+it.qty || 0) * u * fx; });
+    const rate = m0.rate === undefined ? '' : m0.rate;
+    return { name: name || m0.en || '', hs: m0.hs || '', rate, cnt: its.length, qty, pk, nw, cif, duty: rate === '' ? 0 : cif * rate, keys, mixed: rates.size > 1 || hss.size > 1 };
+  };
+  const out = [];
+  DECL.st.groups.forEach(g => { const l = one(g.name, g.keys); if (l) out.push(Object.assign(l, { gid: g.id })); });
+  DECL.st.single.filter(k => !dcGroupOf(k)).forEach(k => { const it = by[k]; const l = it && one((dcMap(it) || {}).en || '', [k]); if (l) out.push(l); });
+  out.forEach((l, i) => l.no = i + 1);
+  return out;
+}
+function dcItemCard(it) {
+  const m = dcMap(it), s = !!DECL.sel[it.key];
+  return '<div class="dcit' + (s ? ' s' : '') + '" data-dcit="' + it.key + '" role="checkbox" aria-checked="' + s + '" tabindex="0"><b>' + esc(it.code || '未填編號') + '</b> ' + esc(it.tw || '（沒有品名）') +
+    '<div class="mt">中國品名：' + esc(it.cn || '—') + '・' + (it.qty === '' ? '數量空白' : dcN0(it.qty)) + (it.pk !== '' ? '・' + dcN0(it.pk) + esc(it.unit) : '') + '</div>' +
+    '<div class="mt">' + (m && (m.en || m.hs) ? esc(m.en) + '・' + esc(m.hs || '稅則未填') + '・' + dcPct(m.rate) : '<span style="color:var(--bad)">對照表還沒填</span>') + '</div></div>';
+}
+function declView() {
+  const D_ = DECL, back = tg ? '' : '<button class="sm" data-dcback style="margin-bottom:10px">← ' + (D_.from === 'eq' && C(cur) ? esc(C(cur).code + ' ' + C(cur).port) : '進貨面板') + '</button>';
+  let h = back + '<div class="ckslab"><div><div style="font-size:13px;font-weight:700">進貨面板・前置報關</div><h1>' + esc(D_.tab || '選這一批的明細') + '</h1><div style="font-size:13px">選明細 → 預估報關單 → 合併 → 報關單</div></div></div>';
+  h += '<div class="tabs">' + [[1, '① 選明細'], [2, '② 預估報關單'], [3, '③ 合併'], [4, '④ 報關單']].map(([n, l]) => '<button class="tb' + (D_.step === n ? ' on' : '') + '" data-dcstep="' + n + '"' + (n > 1 && !D_.items ? ' disabled' : '') + '>' + l + '</button>').join('') + '</div>';
+  if (D_.loading) return h + '<p class="empty"><span class="spin"></span> 讀取中…</p>';
+  if (D_.step === 1) {
+    if (!D_.tabs) return h + '<p class="empty"><button data-dcgettabs>📄 讀來源表分頁</button></p>';
+    return h + '<div class="mt" style="margin:8px 0">來源表「本年度營口山東出台灣」，一批一個分頁（跟盤點單同一份）。</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      D_.tabs.map(t => '<button class="sm' + (t === D_.tab ? ' pri' : '') + '" data-dctab="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>';
+  }
+  const items = D_.items || [], st = D_.st, can = D_.can;
+  const saveBar = can ? '<div class="dcsave"><span class="mt">' + (D_.saving ? '<span class="spin"></span> 存檔中…' : D_.dirty ? '還沒存' : D_.saved ? '已存 ' + esc(D_.saved) : '') + '</span><button class="pri" data-dcsave' + (D_.saving ? ' disabled' : '') + '>💾 存檔</button></div>' : '<div class="wn a"><span>ℹ</span><span>前置報關由主管存檔，你可以看。</span></div>';
+  if (D_.step === 2) {
+    const fx = Number(st.fx) || 0, rows = items.map(it => {
+      const m = dcMap(it), u = dcUsd(it), cif = u !== '' ? (+it.qty || 0) * u * fx : '', duty = cif !== '' && m && m.rate !== '' ? cif * m.rate : '';
+      return '<tr><td><b>' + esc(it.code || '未填') + '</b><div class="mt">' + esc(it.tw) + '</div><div class="mt">中國：' + esc(it.cn || '—') + '</div></td><td>' + (m && m.en ? esc(m.en) : '<span style="color:var(--bad)">未填</span>') + '</td><td>' + esc(m && m.hs || '—') + '</td><td>' + dcPct(m ? m.rate : '') + '</td><td class="nm" style="text-align:right">' + dcN0(it.qty) + '</td>' +
+        '<td><input inputmode="decimal" data-dcprice="' + it.key + '" value="' + esc(st.prices[it.key] ?? '') + '" placeholder="' + esc(m && m.usd !== '' ? m.usd : '美金') + '" style="width:80px"' + (can ? '' : ' disabled') + '></td><td class="nm" style="text-align:right" data-dccif="' + it.key + '">' + dcN0(cif) + '</td><td class="nm" style="text-align:right" data-dcduty="' + it.key + '">' + dcN0(duty) + '</td></tr>';
+    }).join('');
+    return h + '<div class="dcadj"><label>美金匯率 <input inputmode="decimal" data-dcfx value="' + esc(st.fx) + '" style="width:90px"' + (can ? '' : ' disabled') + '></label><label>台灣費用預估 <input inputmode="decimal" data-dcfee value="' + esc(st.fee) + '" style="width:110px" placeholder="報關、貨運、推貿"' + (can ? '' : ' disabled') + '></label><span class="mt">改了，底下完稅價格和關稅馬上重算。</span></div>' +
+      '<div class="mt" style="margin:6px 0">英文品名、稅則、稅率、報關單價從 <a href="' + esc(D_.mapUrl) + '" target="_blank" rel="noopener">報關對照表</a> 帶；單價可以在這裡改（只算這一批）。</div><div id="dckpi" class="dckpi">' + dcKpi() + '</div>' +
+      '<div style="overflow-x:auto"><table class="cktb"><thead><tr><th>產品</th><th>英文品名</th><th>稅則</th><th>稅率</th><th>數量</th><th>報關單價USD</th><th>完稅價格</th><th>關稅</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + saveBar;
+  }
+  if (D_.step === 3) {
+    const nSel = Object.keys(D_.sel).length, by = {}; items.forEach(it => by[it.key] = it);
+    const lines = dcLines(), gl = {}; lines.forEach(l => { if (l.gid) gl[l.gid] = l; });
+    let g = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">' + (can ? '<button class="sm" data-dcsuggest>照對照表重排建議組</button><button class="sm" data-dcundo' + (D_.hist.length ? '' : ' disabled') + '>↶ 復原</button>' : '') + '<span class="mt">點品項打勾，下面出現「併成一組」「單獨報」。</span></div>';
+    g += st.groups.length ? st.groups.map((gr, i) => { const l = gl[gr.id] || {}; return '<div class="dcgrp' + (l.mixed ? ' bad' : '') + '"><div class="dcgh"><b class="nm">項次 ' + (l.no || i + 1) + '</b><input data-dcgname="' + gr.id + '" value="' + esc(gr.name) + '" placeholder="報單品名（英文）"' + (can ? '' : ' disabled') + '>' +
+      (can ? (nSel ? '<button class="sm pri" data-dcaddto="' + gr.id + '">加進這組</button>' : '') + '<button class="sm" data-dcsplit="' + gr.id + '">拆開</button>' : '') + '<div class="mt" style="flex-basis:100%">' + gr.keys.length + ' 項・數量 ' + dcN0(l.qty) + '・' + (l.mixed ? '<span style="color:var(--bad);font-weight:700">組裡稅則或稅率不一樣，報在一起前要確認</span>' : esc(l.hs || '稅則未定') + '・' + dcPct(l.rate)) + '</div></div><div class="dcits">' + gr.keys.map(k => by[k] ? dcItemCard(by[k]) : '').join('') + '</div></div>'; }).join('') : '<p class="mt">還沒有合併組。</p>';
+    const inG = {}; st.groups.forEach(x => x.keys.forEach(k => inG[k] = 1));
+    const sg = st.single.filter(k => !inG[k] && by[k]), rest = items.filter(it => !inG[it.key] && !st.single.includes(it.key));
+    g += '<h3 class="dch">單獨報</h3>' + (sg.length ? '<div class="dcits">' + sg.map(k => dcItemCard(by[k])).join('') + '</div>' : '<p class="mt">沒有。</p>');
+    g += '<h3 class="dch">還沒分組</h3>' + (rest.length ? '<div class="dcits">' + rest.map(dcItemCard).join('') + '</div>' : '<p class="mt">全部分好了 👍</p>');
+    if (can && nSel) g += '<div class="dcdock"><b>已勾 ' + nSel + ' 項</b><button class="pri" data-dcmerge>併成一組</button><button data-dcsingle>單獨報</button><button data-dcout>移回還沒分組</button><button data-dcclear>取消</button></div>';
+    return h + g + saveBar;
+  }
+  const lines = dcLines();
+  return h + '<div class="mt" style="margin:8px 0">照分組排出報單每一項。按「產生報關單」會存檔，並把這份寫進出貨面板試算表的「報關分組表」分頁（同一個分頁重按會蓋掉）。</div>' +
+    '<div style="overflow-x:auto"><table class="cktb"><thead><tr><th>項次</th><th>報單品名</th><th>稅則</th><th>稅率</th><th>品項</th><th>數量</th><th>件數</th><th>淨重</th><th>預估完稅價格</th><th>預估關稅</th></tr></thead><tbody>' +
+    (lines.length ? lines.map(l => '<tr><td class="nm">' + l.no + '</td><td>' + esc(l.name || '（未填）') + '</td><td>' + esc(l.hs || '—') + '</td><td>' + dcPct(l.rate) + '</td><td>' + l.keys.map(k => esc((items.find(it => it.key === k) || {}).code || '')).join('、') + '</td><td class="nm" style="text-align:right">' + dcN0(l.qty) + '</td><td class="nm" style="text-align:right">' + dcN0(l.pk) + '</td><td class="nm" style="text-align:right">' + dcN2(l.nw) + '</td><td class="nm" style="text-align:right">' + dcN0(l.cif) + '</td><td class="nm" style="text-align:right">' + dcN0(l.duty) + '</td></tr>').join('') : '<tr><td colspan="10">還沒分組</td></tr>') + '</tbody></table></div>' +
+    (can ? '<div class="dcsave"><span class="mt">' + (D_.saving ? '<span class="spin"></span> 產生中…' : D_.saved ? '已存 ' + esc(D_.saved) : '') + '</span><button class="sm" data-dccopy>📋 複製</button><button class="pri" data-dcmake' + (D_.saving ? ' disabled' : '') + '>📄 產生報關單</button></div>' : '');
+}
+function dcKpi() {
+  const fx = Number(DECL.st.fx) || 0; let cif = 0, duty = 0, n = 0;
+  DECL.items.forEach(it => { const m = dcMap(it), u = dcUsd(it); if (u === '') return; const c = (+it.qty || 0) * u * fx; cif += c; if (m && m.rate !== '') duty += c * m.rate; n++; });
+  return '<div><b class="nm">' + dcN0(cif) + '</b><span>預估完稅價格</span></div><div><b class="nm">' + dcN0(duty) + '</b><span>預估關稅</span></div><div><b class="nm">' + dcN0((cif + duty) * 0.05) + '</b><span>預估營業稅（另列）</span></div><div><b class="nm">' + n + '/' + DECL.items.length + '</b><span>有報關單價</span></div>';
+}
+function dcRecalc() {
+  const fx = Number(DECL.st.fx) || 0;
+  DECL.items.forEach(it => { const m = dcMap(it), u = dcUsd(it), cif = u !== '' ? (+it.qty || 0) * u * fx : '', a = document.querySelector('[data-dccif="' + it.key + '"]'), b = document.querySelector('[data-dcduty="' + it.key + '"]');
+    if (a) a.textContent = dcN0(cif); if (b) b.textContent = dcN0(cif !== '' && m && m.rate !== '' ? cif * m.rate : ''); });
+  const k = $('#dckpi'); if (k) k.innerHTML = dcKpi();
+}
+const dcPush = () => { DECL.hist.push(JSON.stringify({ g: DECL.st.groups, s: DECL.st.single })); if (DECL.hist.length > 30) DECL.hist.shift(); DECL.dirty = true; };
+const dcDetach = keys => { DECL.st.groups.forEach(g => g.keys = g.keys.filter(k => !keys.includes(k))); DECL.st.groups = DECL.st.groups.filter(g => g.keys.length); DECL.st.single = DECL.st.single.filter(k => !keys.includes(k)); };
+async function declSave(make) {
+  if (DECL.saving) return; DECL.saving = true; render();
+  try { const j = await api('inbDeclSave', { tab: DECL.tab, state: DECL.st, make: !!make }); DECL.saved = j.saved; DECL.dirty = false; toast(make ? '已產生報關單（' + j.lines + ' 項），寫進「報關分組表」' : '已存檔'); haptic(); }
+  catch (e) { toast(e.message, true); } finally { DECL.saving = false; render(); }
+}
+function declClick(t) {
+  const d = t.dataset;
+  if ('dcback' in d) { view = DECL.from === 'eq' && C(cur) ? 'eq' : 'home'; render(); return true; }
+  if (d.dcstep) { DECL.step = +d.dcstep; render(); window.scrollTo(0, 0); return true; }
+  if ('dcgettabs' in d) { declOpen('', DECL.from); return true; }
+  if (d.dctab) { declLoad(d.dctab); return true; }
+  if ('dcsave' in d) { declSave(false); return true; }
+  if ('dcmake' in d) { declSave(true); return true; }
+  if ('dccopy' in d) { const L = dcLines(); const txt = ['項次\t報單品名\t稅則\t稅率\t數量\t件數\t淨重\t包含產品編號'].concat(L.map(l => [l.no, l.name, l.hs, dcPct(l.rate), l.qty, l.pk, l.nw, l.keys.map(k => (DECL.items.find(it => it.key === k) || {}).code || '').join('、')].join('\t'))).join('\n');
+    navigator.clipboard.writeText(txt).then(() => toast('已複製，可以貼到試算表'), () => toast('這裡不能複製', true)); return true; }
+  if (!DECL.can) return false;
+  if ('dcsuggest' in d) { dcPush(); declSuggest(); DECL.sel = {}; render(); return true; }
+  if ('dcundo' in d) { const x = DECL.hist.pop(); if (x) { const o = JSON.parse(x); DECL.st.groups = o.g; DECL.st.single = o.s; DECL.sel = {}; DECL.dirty = true; render(); } return true; }
+  if (d.dcsplit) { dcPush(); DECL.st.groups = DECL.st.groups.filter(g => g.id != d.dcsplit); DECL.sel = {}; render(); return true; }
+  const keys = Object.keys(DECL.sel).map(Number);
+  if (d.dcaddto) { dcPush(); dcDetach(keys); const g = DECL.st.groups.find(x => x.id == d.dcaddto); if (g) g.keys.push(...keys); DECL.sel = {}; render(); return true; }
+  if ('dcmerge' in d) { if (keys.length < 2) { toast('至少勾兩項才能併成一組', true); return true; } dcPush(); dcDetach(keys); const m = DECL.items.map(it => keys.includes(it.key) ? dcMap(it) : null).find(Boolean); DECL.st.groups.push({ id: Math.max(0, ...DECL.st.groups.map(g => g.id)) + 1, name: m ? m.en : '', keys }); DECL.sel = {}; render(); return true; }
+  if ('dcsingle' in d) { dcPush(); dcDetach(keys); DECL.st.single.push(...keys); DECL.sel = {}; render(); return true; }
+  if ('dcout' in d) { dcPush(); dcDetach(keys); DECL.sel = {}; render(); return true; }
+  if ('dcclear' in d) { DECL.sel = {}; render(); return true; }
+  return false;
+}
+document.addEventListener('click', e => {
+  if (view !== 'decl' || !DECL || !DECL.can) return;
+  const it = e.target.closest('[data-dcit]'); if (!it || e.target.closest('button,input')) return;
+  const k = +it.dataset.dcit; if (DECL.sel[k]) delete DECL.sel[k]; else DECL.sel[k] = 1; render();
+});
+document.addEventListener('keydown', e => { const it = e.target.closest && e.target.closest('[data-dcit]'); if (it && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); it.click(); } });
+document.addEventListener('input', e => {
+  const el = e.target, d = el.dataset || {};
+  if (view === 'decl' && DECL && DECL.st) {
+    if ('dcfx' in d) { DECL.st.fx = dcNum(el.value); DECL.dirty = true; dcRecalc(); }
+    else if ('dcfee' in d) { DECL.st.fee = dcNum(el.value); DECL.dirty = true; }
+    else if (d.dcprice) { const v = dcNum(el.value); if (v === '') delete DECL.st.prices[d.dcprice]; else DECL.st.prices[d.dcprice] = v; DECL.dirty = true; dcRecalc(); }
+    else if (d.dcgname) { const g = DECL.st.groups.find(x => x.id == d.dcgname); if (g) { g.name = el.value; DECL.dirty = true; } }
+  }
+  if (view === 'eq' && tab === 'cost' && COST && COST.st) costInput(el);
+});
+
+// ---------- 計算成本（每一批的分頁） ----------
+let COST = null;   // { cid, loading, tab, items, map, decl, st, last, can, ai, saving, saved, dirty, res, url, read }
+async function costLoad(c) {
+  COST = { cid: c.id, loading: true }; render();
+  try {
+    const j = await api('inbCostLoad', { cid: c.id }); const s = j.state || {};
+    COST = Object.assign({ cid: c.id, loading: false }, j, { st: { kind: s.kind || j.kind || '散貨', fees: s.fees || {}, rmb: s.rmb || j.rmbDefault || 4.6, other: s.other || [], cn: s.cn || [], prices: s.prices || {}, tqPhoto: s.tqPhoto || '', tqBy: s.tqBy || '' } });
+  } catch (e) { COST.loading = false; COST.err = e.message; }
+  render();
+}
+/** 跟後端 inbCostCalc_ 同一套算法 */
+function costCalc() {
+  const X = COST, st = X.st, f = st.fees || {}, decl = X.decl || {}, map = X.map || {};
+  const fx = Number(decl.fx) || 33.07, rmb = Number(st.rmb) || 4.6;
+  const tw = (st.kind === '整櫃' ? (+f.tow || 0) + (+f.unload || 0) : (+f.freight || 0)) + (+f.promo || 0) + (+f.tq || 0) + st.other.reduce((a, o) => a + (+o.v || 0), 0);
+  const cn = st.cn.reduce((a, o) => a + (+o.v || 0), 0) * rmb;
+  const list = (X.items || []).filter(it => +it.qty > 0);
+  const pkAll = list.reduce((a, it) => a + (+it.pk || 0), 0), qAll = list.reduce((a, it) => a + +it.qty, 0);
+  const share = it => pkAll ? (+it.pk || 0) / pkAll : +it.qty / (qAll || 1);
+  const grp = {}, no = {}; let n = 0;
+  (decl.groups || []).forEach(g => { n++; const m0 = g.keys.map(k => (X.items.find(it => it.key === k) || {}).code).map(c => map[c]).find(m => m && m.rate !== '') || {}; g.keys.forEach(k => { grp[k] = m0.rate; no[k] = n; }); });
+  (decl.single || []).forEach(k => { if (!no[k]) no[k] = ++n; });
+  const usd = it => { const p = (decl.prices || {})[it.key]; return p !== undefined && p !== '' ? +p : (map[it.code] || {}).usd; };
+  const rows = list.map(it => { const m = map[it.code] || {}, rate = grp[it.key] !== undefined && grp[it.key] !== '' ? grp[it.key] : m.rate, u = usd(it), cif = u !== '' && u !== undefined ? +it.qty * u * fx : 0;
+    return { it, rate: rate === undefined ? '' : rate, cif, est: rate === '' || rate === undefined ? 0 : cif * rate, no: no[it.key] || '' }; });
+  const est = rows.reduce((a, r) => a + r.est, 0), act = +f.duty || 0;
+  return rows.map(r => { const it = r.it, q = +it.qty, sh = share(it), duty = act && est ? r.est / est * act : r.est;
+    const own = st.prices[it.key], lp = (X.last || {})[it.code], has = own !== undefined && own !== '';
+    const p = has ? +own : lp ? lp.p : '', src = has ? '手填' : lp ? '暫估' : '缺單價';
+    const goods = p === '' ? 0 : p * rmb, dp = duty / q, twp = tw * sh / q, cnp = cn * sh / q;
+    return { it, no: r.no, rate: r.rate, p, src, from: src === '暫估' ? lp.from : '', goods, dp, twp, cnp, per: goods + dp + twp + cnp, vat: (r.cif + duty) * 0.05, final: has && !!(+f.tq) }; });
+}
+function costTotals() {
+  const st = COST.st, f = st.fees || {};
+  const tw = (st.kind === '整櫃' ? (+f.tow || 0) + (+f.unload || 0) : (+f.freight || 0)) + (+f.promo || 0) + (+f.tq || 0) + st.other.reduce((a, o) => a + (+o.v || 0), 0);
+  return { tw, cn: st.cn.reduce((a, o) => a + (+o.v || 0), 0) };
+}
+function costBody(c) {
+  if (!COST || COST.cid !== c.id) { setTimeout(() => costLoad(c), 0); return '<p class="empty"><span class="spin"></span> 讀取中…</p>'; }
+  const X = COST; if (X.loading) return '<p class="empty"><span class="spin"></span> 讀取中…</p>';
+  if (X.err) return '<p class="empty">' + esc(X.err) + ' <button class="sm" data-cstreload>再試一次</button></p>';
+  if (!X.tab) return '<div class="wn a" style="margin-top:8px"><span>ℹ</span><span>這批還沒選出貨明細分頁。先到「到貨前」的選出貨明細選好分頁，這裡才算得出來。</span></div>';
+  const st = X.st, f = st.fees, can = X.can, dis = can ? '' : ' disabled';
+  const fee = (k, l, note) => '<div class="csrow"><span class="csl">' + l + '</span><input inputmode="decimal" data-csfee="' + k + '" value="' + esc(f[k] ?? '') + '" placeholder="還沒來" style="width:110px"' + dis + '><span class="mt">' + (f[k] !== '' && f[k] != null ? '<span style="color:var(--ok);font-weight:700">已填</span>' : '還沒來') + (note ? '・' + note : '') + '</span></div>';
+  const T = costTotals(), declOk = X.decl && (X.decl.groups || []).length;
+  let h = '<div class="mt" style="margin:8px 0">出貨明細分頁 <b>' + esc(X.tab) + '</b>・' + (declOk ? '用前置報關的分組' : '<span style="color:var(--bad)">這個分頁還沒做前置報關，關稅先算 0</span>') + ' <button class="sm" data-csdecl>📝 前置報關</button></div>';
+  h += '<div class="csgrid"><div class="cscard"><h3>台灣費用</h3><div class="csrow"><span class="csl">這批是</span><select data-cskind' + dis + '>' + opt('散貨', st.kind) + opt('整櫃', st.kind) + '</select></div>' +
+    (st.kind === '整櫃' ? fee('tow', '拖櫃費') + fee('unload', '卸櫃費') : fee('freight', '貨運費')) + fee('promo', '推廣貿易費', '報單上有就填') +
+    '<div class="csrow"><span class="csl">天旗報關費</span><input inputmode="decimal" data-csfee="tq" value="' + esc(f.tq ?? '') + '" placeholder="請款單還沒來" style="width:110px"' + dis + '>' + (can ? '<label class="sm" style="border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer">' + (X.reading ? '<span class="spin"></span> 讀照片…' : '📷 拍請款單') + '<input type="file" accept="image/*" capture="environment" data-csphoto hidden></label>' : '') +
+    '<span class="mt">' + (f.tq !== '' && f.tq != null ? '<span style="color:var(--ok);font-weight:700">已填</span>' + (st.tqBy ? '・' + esc(st.tqBy) : '') : '還沒來・天旗寄紙本請款單來再拍') + (st.tqPhoto ? '・<a href="https://drive.google.com/file/d/' + esc(st.tqPhoto) + '/view" target="_blank" rel="noopener">看照片</a>' : '') + '</span>' +
+    (X.read ? '<div class="csread">照片讀到 <b class="nm">' + dcN0(X.read.total) + '</b> 元' + (X.read.sure === false ? '（不太確定）' : '') + '，對嗎？ <button class="sm pri" data-cstqok>對，填進去</button> <button class="sm" data-cstqno>不對，我自己打</button>' +
+      (X.read.items && X.read.items.length ? '<div class="mt">' + X.read.items.map(x => esc(x.name) + ' ' + dcN0(x.amount)).join('・') + '</div>' : '') + '</div>' : '') + '</div>' +
+    st.other.map((o, i) => '<div class="csrow"><input data-csoname="' + i + '" value="' + esc(o.n) + '" placeholder="其他費用名稱" style="flex:1 1 8em"' + dis + '><input inputmode="decimal" data-csoval="' + i + '" value="' + esc(o.v) + '" style="width:110px"' + dis + '>' + (can ? '<button class="sm" data-csodel="' + i + '">刪</button>' : '') + '</div>').join('') +
+    (can ? '<div class="csrow"><button class="sm" data-csoadd>＋ 其他費用</button></div>' : '') + fee('duty', '報單實際關稅', '有填就照估的比例攤；沒填用前置報關的稅率估') +
+    '<div class="csrow"><b>台灣費用合計 ' + dcN0(T.tw) + '</b><span class="mt">（不含關稅、營業稅）</span></div></div>';
+  h += '<div class="cscard"><h3>大陸費用（人民幣）</h3><div class="mt">中國出貨面板上線前先在這裡填。</div>' +
+    st.cn.map((o, i) => '<div class="csrow"><input data-cscname="' + i + '" value="' + esc(o.n) + '" placeholder="項目，例如 陸運費" style="flex:1 1 8em"' + dis + '><input inputmode="decimal" data-cscval="' + i + '" value="' + esc(o.v) + '" style="width:100px"' + dis + '>' + (can ? '<button class="sm" data-cscdel="' + i + '">刪</button>' : '') + '</div>').join('') +
+    (can ? '<div class="csrow"><button class="sm" data-cscadd>＋ 大陸費用</button></div>' : '') +
+    '<div class="csrow"><span class="csl">人民幣匯率</span><input inputmode="decimal" data-csrmb value="' + esc(st.rmb) + '" style="width:90px"' + dis + '></div><div class="csrow"><b>合計 ¥' + dcN0(T.cn) + '</b><span class="mt">約 ' + dcN0(T.cn * (+st.rmb || 0)) + ' 元</span></div></div></div>';
+  const R = costCalc();
+  h += '<h3 class="dch">單價（人民幣）</h3><div class="mt">自己填的優先；沒填用上一次算成本用過的同編號單價（暫估）。中國出貨面板有實付單價後改讀那邊。</div>' +
+    '<div style="overflow-x:auto"><table class="cktb"><thead><tr><th>產品</th><th>數量</th><th>報單項次</th><th>單價</th><th>來源</th></tr></thead><tbody>' +
+    R.map(r => '<tr><td><b>' + esc(r.it.code || '未填') + '</b><div class="mt">' + esc(r.it.tw) + '</div><div class="mt">中國：' + esc(r.it.cn || '—') + '</div></td><td class="nm" style="text-align:right">' + dcN0(r.it.qty) + '</td><td class="nm">' + esc(r.no || '—') + '</td><td><input inputmode="decimal" data-csprice="' + r.it.key + '" value="' + esc(st.prices[r.it.key] ?? '') + '" placeholder="' + esc(r.src === '暫估' ? r.p : '人民幣') + '" style="width:90px"' + dis + '></td><td data-cssrc="' + r.it.key + '">' + costSrc(r) + '</td></tr>').join('') + '</tbody></table></div>';
+  h += '<div class="dcsave"><span class="mt">' + (X.saving ? '<span class="spin"></span> 處理中…' : X.dirty ? '還沒存' : X.saved ? '已存 ' + esc(X.saved) : '') + '</span>' + (can ? '<button data-cssave' + (X.saving ? ' disabled' : '') + '>💾 存檔</button><button class="pri" data-csmake' + (X.saving ? ' disabled' : '') + '>🧮 產生產品成本</button>' : '') + '</div>';
+  if (X.res) {
+    const fin = X.res.filter(r => r.final).length, tot = X.res.reduce((a, r) => a + r.per * r.qty, 0), vat = X.res.reduce((a, r) => a + r.vat, 0);
+    h += '<h3 class="dch">產品成本</h3><div class="dckpi"><div><b class="nm">' + dcN0(tot) + '</b><span>這批總成本</span></div><div><b class="nm">' + dcN0(vat) + '</b><span>營業稅（另列）</span></div><div><b class="nm">' + fin + '/' + X.res.length + '</b><span>最終</span></div></div>' +
+      (X.url ? '<div class="mt" style="margin-bottom:6px">已寫進 <a href="' + esc(X.url) + '" target="_blank" rel="noopener">產品成本</a> 分頁。</div>' : '') +
+      '<div style="overflow-x:auto"><table class="cktb"><thead><tr><th>產品</th><th>數量</th><th>項次</th><th>貨價/支</th><th>關稅/支</th><th>台灣費用/支</th><th>大陸費用/支</th><th>成本/支</th><th>狀態</th></tr></thead><tbody>' +
+      X.res.map(r => '<tr><td><b>' + esc(r.code) + '</b><div class="mt">' + esc(r.tw) + '</div></td><td class="nm" style="text-align:right">' + dcN0(r.qty) + '</td><td class="nm">' + esc(r.no || '—') + '</td><td class="nm" style="text-align:right">' + dcN2(r.goods) + '</td><td class="nm" style="text-align:right">' + dcN2(r.duty) + '</td><td class="nm" style="text-align:right">' + dcN2(r.twFee) + '</td><td class="nm" style="text-align:right">' + dcN2(r.cnFee) + '</td><td class="nm" style="text-align:right"><b>' + dcN2(r.per) + '</b></td><td><span class="chip ' + (r.final ? 'ok' : 'wt') + '">' + (r.final ? '最終' : '暫估') + '</span><div class="mt">' + esc(r.src === '缺單價' ? '沒有單價' : r.src === '暫估' ? '單價暫估' : '') + (r.final || f.tq ? '' : (r.src === '手填' ? '' : '・') + '天旗還沒來') + '</div></td></tr>').join('') + '</tbody></table></div>';
+  }
+  return h;
+}
+const costSrc = r => r.src === '手填' ? '<span class="chip ok">手填</span>' : r.src === '暫估' ? '<span class="chip wt">暫估</span><div class="mt">上次 ' + esc(r.from) + '</div>' : '<span class="chip rd">缺單價</span>';
+function costInput(el) {
+  const d = el.dataset, st = COST.st, v = dcNum(el.value);
+  if (d.csfee) { st.fees[d.csfee] = v; if (d.csfee === 'tq') st.tqBy = '自己打的'; }
+  else if ('csrmb' in d) st.rmb = v;
+  else if (d.csprice) { if (v === '') delete st.prices[d.csprice]; else st.prices[d.csprice] = v; const r = costCalc().find(x => String(x.it.key) === d.csprice), s = document.querySelector('[data-cssrc="' + d.csprice + '"]'); if (r && s) s.innerHTML = costSrc(r); }
+  else if (d.csoname !== undefined) st.other[+d.csoname].n = el.value;
+  else if (d.csoval !== undefined) st.other[+d.csoval].v = v;
+  else if (d.cscname !== undefined) st.cn[+d.cscname].n = el.value;
+  else if (d.cscval !== undefined) st.cn[+d.cscval].v = v;
+  else return;
+  COST.dirty = true;
+}
+async function costSave(make) {
+  if (COST.saving) return; COST.saving = true; render();
+  try {
+    const j = await api(make ? 'inbCostMake' : 'inbCostSave', { cid: COST.cid, state: COST.st });
+    COST.saved = j.saved; COST.dirty = false; if (make) { COST.res = j.rows; COST.url = j.url; toast('已產生產品成本（' + j.rows.length + ' 項）'); haptic(); } else toast('已存檔');
+  } catch (e) { toast(e.message, true); } finally { COST.saving = false; render(); }
+}
+function costClick(c, t) {
+  const d = t.dataset;
+  if ('cstreload' in d) { costLoad(c); return true; }
+  if ('csdecl' in d) { declOpen(COST.tab, 'eq'); return true; }
+  if (!COST || !COST.can) return false;
+  if ('cssave' in d) { costSave(false); return true; }
+  if ('csmake' in d) { costSave(true); return true; }
+  if ('csoadd' in d) { COST.st.other.push({ n: '', v: '' }); COST.dirty = true; render(); return true; }
+  if (d.csodel !== undefined) { COST.st.other.splice(+d.csodel, 1); COST.dirty = true; render(); return true; }
+  if ('cscadd' in d) { COST.st.cn.push({ n: '', v: '' }); COST.dirty = true; render(); return true; }
+  if (d.cscdel !== undefined) { COST.st.cn.splice(+d.cscdel, 1); COST.dirty = true; render(); return true; }
+  if ('cstqok' in d) { COST.st.fees.tq = COST.read.total; COST.st.tqBy = '照片讀的，' + myName() + ' 確認'; COST.read = null; COST.dirty = true; render(); return true; }
+  if ('cstqno' in d) { COST.read = null; render(); const i = document.querySelector('[data-csfee="tq"]'); if (i) i.focus(); return true; }
+  return false;
+}
+async function costChange(c, el) {
+  const d = el.dataset;
+  if ('cskind' in d) { COST.st.kind = el.value; COST.dirty = true; render(); return true; }
+  if ('csphoto' in d && el.files && el.files[0]) {
+    COST.reading = true; render();
+    try { const o = await shrink(el.files[0]); const j = await api('inbCostPhoto', { cid: c.id, data: o.data, mime: 'image/jpeg' });
+      COST.st.tqPhoto = j.photo || COST.st.tqPhoto; COST.dirty = true;
+      if (j.total !== undefined && j.total !== '') COST.read = { total: j.total, items: j.items, sure: j.sure }; else toast(j.note || '照片讀不出金額，請自己打', true);
+    } catch (e) { toast(e.message, true); } finally { COST.reading = false; render(); }
+    return true;
+  }
+  if (d.csfee || 'csrmb' in d || d.csoval !== undefined || d.cscval !== undefined) { render(); return true; }   // 離開格子才重畫合計
+  return false;
 }
 
 // ===== 台灣進貨：一張 ERP 進貨單＝一批，打開是同一套驗貨表（抽樣數、不良數、上次紀錄、產品照片、注意事項照片） =====
