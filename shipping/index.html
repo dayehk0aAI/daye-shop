@@ -1132,6 +1132,7 @@ function cntView() {
   h += '<div class="ckbar"><i style="width:' + (s.n ? s.ok / s.n * 100 : 0) + '%;background:var(--ok)"></i><i style="width:' + (s.n ? s.ng / s.n * 100 : 0) + '%;background:var(--bad)"></i></div>';
   h += '<div class="ckf">' + [['all', '全部 ' + s.n], ['todo', '未填 ' + (s.n - s.d)], ['ng', '不符合 ' + s.ng]].map(f => '<button class="sm' + (CNT.flt === f[0] ? ' on' : '') + '" data-cnflt="' + f[0] + '">' + f[1] + '</button>').join('') +
     '<input type="search" data-cns value="' + esc(CNT.q || '') + '" placeholder="🔎 找品名：打幾個字就好" aria-label="用相似名稱找品名">' +
+    '<button class="ckph" data-cnmicq title="講品名或編號找那一列" aria-label="用講的找品名">🎤</button>' +
     '<span class="mt" style="margin-left:auto">' + (CNT.saving ? '<span class="spin"></span> 儲存中' : Object.keys(CNT.pend).length ? '等一下就存' : '✓ 已存到盤點分頁') + '</span></div>';
   if (!can) h += '<div class="wn a"><span>ℹ</span><span>盤點不是指派給你的，只能看。</span></div>';
   else if (!CNT.ai) h += '<div class="wn a"><span>ℹ</span><span>拍秤的照片會存起來，但還不能自動讀數字，請自己填。</span></div>';
@@ -1145,13 +1146,13 @@ function cntView() {
         '<td class="nm"><span class="cklb">出貨數量</span>' + esc(it.qty || '—') + '</td><td class="nm"><span class="cklb">出貨件數</span>' + esc(it.pkgs || '—') + '</td>' +
         '<td><span class="cklb">盤秤數量（個）</span><select data-cns2="' + it.r + '" aria-label="盤秤數量"' + dis + '><option value="">—</option>' +
           ['10', '20', '50', '100'].concat(sv && !['10', '20', '50', '100'].includes(sv) ? [sv] : []).map(n => '<option' + (sv === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></td>' +
-        '<td><span class="cklb">盤秤重量（公斤）</span><div class="cnin"><input type="number" inputmode="decimal" min="0" step="any" data-cnw="' + it.r + '" value="' + esc(it.w) + '" aria-label="盤秤重量"' + dis + '>' + cnCam(it, 'w', can) + '</div></td>' +
+        '<td><span class="cklb">盤秤重量（公斤）</span><div class="cnin"><input type="number" inputmode="decimal" min="0" step="any" data-cnw="' + it.r + '" value="' + esc(it.w) + '" aria-label="盤秤重量"' + dis + '>' + cnCam(it, 'w', can) + cnMic(it, 'w', can) + '</div></td>' +
         '<td class="w"><span class="cklb">箱重（公斤）× 件數</span>' + cnBoxes(it, can) + '</td>' +
         '<td class="nm"><span class="cklb">算出總數量</span><b data-cnt="' + it.r + '">' + (r.any ? cnFmt(r.t) : '—') + '</b>' + (r.any ? ' <span class="mt" data-cnp="' + it.r + '">' + r.pcs + ' 件</span>' : '') + '</td>' +
         '<td><span class="cklb">判定</span><span data-cng="' + it.r + '">' + cnTag(r) + '</span></td>' +
         '<td><span class="cklb">照片</span>' + (it.photos || []).map((u, i) => '<a href="' + esc(u) + '" target="_blank" class="mt">📷' + (i + 1) + '</a> ').join('') + (it.upl ? '<span class="spin"></span>' : '') + '</td></tr>'; }).join('') + '</tbody></table>';
   h += '<p class="empty" id="cnmiss"' + (list.length ? ' hidden' : '') + '>' + (CNT.q ? '找不到像「' + esc(CNT.q) + '」的品名，換幾個字試試' : CNT.flt === 'ng' ? '沒有不符合的品項' : '全部填完了 👍') + '</p>';
-  h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px"><span class="mt">盤秤數量選秤了幾個，盤秤重量填那幾個的重量；每一種箱重填一組，件數是這種重量有幾箱。</span>' +
+  h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px"><span class="mt">盤秤數量選秤了幾個，盤秤重量填那幾個的重量；每一種箱重填一組，件數是這種重量有幾箱。按 🎤 可以用講的，例如「十個 五點六」「十七點三 七十箱」。</span>' +
     (CNT.url ? '<a href="' + esc(CNT.url) + '" target="_blank" class="mt" style="margin-left:auto">打開 Google 盤點分頁 ↗</a>' : '') + '</div>';
   return h;
 }
@@ -1163,7 +1164,7 @@ function cnBoxes(it, can) {
   let h = '';
   for (let k = 0; k < show; k++) { const p = b[k] || ['', ''];
     h += '<div class="cnbx"><span class="mt">' + (k + 1) + '</span><input type="number" inputmode="decimal" min="0" step="any" data-cnbw="' + it.r + '" data-k="' + k + '" value="' + esc(p[0]) + '" placeholder="箱重" aria-label="盤箱重' + (k + 1) + '"' + dis + '>' +
-      cnCam(it, 'b' + k, can) + '<span class="mt">×</span><input type="number" inputmode="numeric" min="0" step="1" data-cnbp="' + it.r + '" data-k="' + k + '" value="' + esc(p[1]) + '" placeholder="件數" aria-label="箱重' + (k + 1) + '件數"' + dis + '></div>'; }
+      cnCam(it, 'b' + k, can) + cnMic(it, 'b' + k, can) + '<span class="mt">×</span><input type="number" inputmode="numeric" min="0" step="1" data-cnbp="' + it.r + '" data-k="' + k + '" value="' + esc(p[1]) + '" placeholder="件數" aria-label="箱重' + (k + 1) + '件數"' + dis + '></div>'; }
   return h;
 }
 /** 拍秤鍵：手機開相機，電腦開網路攝影機 */
@@ -1176,6 +1177,7 @@ const cnWhat = w => w === 'w' ? '盤秤重量' : '盤箱重' + (Number(w.slice(1
 /** 讀到的數字先給盤點人看，按「填入」才算數 */
 function cnReadBox(it) {
   const x = CNT.read; if (!x || String(x.r) !== String(it.r)) return '';
+  if (x.mic) return cnvBox(it);
   if (x.busy) return '<div class="cnread"><span class="spin"></span> 讀' + cnWhat(x.what) + '的照片…</div>';
   if (!x.value) return '<div class="cnread">📷 ' + esc(x.msg || '看不清楚螢幕上的數字，請自己填') + ' <button class="sm" data-cnrx>知道了</button></div>';
   return '<div class="cnread">📷 ' + cnWhat(x.what) + '讀到 <b style="font-size:18px">' + esc(x.value) + '</b> 公斤' + (x.sure ? '' : '<span class="mt">（不太確定，請看一下秤）</span>') + (x.msg ? '<div class="mt">' + esc(x.msg) + '</div>' : '') +
@@ -1218,13 +1220,17 @@ function cnSearch(q) {
   const m = document.getElementById('cnmiss'); if (m) { m.hidden = !!shown.length; m.textContent = String(q || '').trim() ? '找不到像「' + String(q).trim() + '」的品名，換幾個字試試' : '全部填完了 👍'; }
 }
 function cntClick(t) {
-  if ('cnback' in t.dataset) { view = 'eq'; render(); return true; }
+  if ('cnback' in t.dataset) { if (CNV_REC) CNV_REC.stop(); view = 'eq'; render(); return true; }
   if (t.dataset.cnflt) { CNT.flt = t.dataset.cnflt; render(); return true; }
+  if (t.dataset.cnmic) { cnvStart(cnItem(t.dataset.cnmic), t.dataset.what); return true; }
+  if ('cnmicq' in t.dataset) { cnvFind(); return true; }
+  if ('cnmstop' in t.dataset) { if (CNV_REC) CNV_REC.stop(); return true; }
+  if ('cnmok' in t.dataset) { cnvOk(); return true; }
   if (t.dataset.cncam) { const it = cnItem(t.dataset.cncam), w = t.dataset.what; cnCamera(data => cnShot(it, w, data)); return true; }
   if ('cnok' in t.dataset) { const x = CNT.read, it = x && cnItem(x.r); if (!it) return true;
     if (x.what === 'w') it.w = x.value; else { const k = Number(x.what.slice(1)); it.b = it.b || []; while (it.b.length <= k) it.b.push(['', '']); it.b[k][0] = x.value; }
     CNT.read = null; cnQueue(it); haptic('success'); render(); toast('已填入 ' + cnWhat(x.what)); return true; }
-  if ('cnrx' in t.dataset) { CNT.read = null; render(); return true; }
+  if ('cnrx' in t.dataset) { if (CNV_REC) CNV_REC.stop(); CNT.read = null; render(); return true; }
   return false;
 }
 function cntChange(el) {
@@ -1259,6 +1265,145 @@ async function cnCamera(done) {
     const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');
     cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
     const data = cv.toDataURL('image/jpeg', 0.85).split(',')[1]; close(); done(data); };
+}
+
+// ===== 電子盤點單：🎤 用講的填數字（手機瀏覽器內建聽寫；聽寫不能用時錄音交給 Gemini 聽） =====
+const CNV_D = { '零': 0, '〇': 0, '一': 1, '壹': 1, '二': 2, '貳': 2, '兩': 2, '两': 2, '三': 3, '參': 3, '四': 4, '肆': 4, '五': 5, '伍': 5, '六': 6, '陸': 6, '七': 7, '柒': 7, '八': 8, '捌': 8, '九': 9, '玖': 9 };
+const CNV_U = { '十': 10, '拾': 10, '百': 100, '佰': 100, '千': 1000, '仟': 1000 };
+/** 中文整數轉數字：三十二、一百零五、兩千三、一二五（一個一個念）、12 */
+function cnvInt(s) {
+  if (/^\d+$/.test(s)) return Number(s);
+  let total = 0, sec = 0, num = 0, lastDigit = false, lastUnit = 0;
+  for (const ch of s) {
+    const d = /\d/.test(ch) ? Number(ch) : CNV_D[ch];
+    if (d !== undefined) { num = lastDigit ? num * 10 + d : d; lastDigit = true; continue; }
+    if (CNV_U[ch]) { sec += (num || (lastDigit ? 0 : 1)) * CNV_U[ch]; lastUnit = CNV_U[ch]; num = 0; lastDigit = false; continue; }
+    if (ch === '萬' || ch === '万') { total += (sec + num) * 10000; sec = 0; num = 0; lastDigit = false; lastUnit = 10000; continue; }
+  }
+  // 「兩百五」＝250、「三千二」＝3200：單位後面只剩一個數字時，是下一位
+  if (num && lastDigit && lastUnit >= 100 && num < 10 && !/[零〇]/.test(s.slice(-2, -1))) num *= lastUnit / 10;
+  return total + sec + num;
+}
+/** 把一句話裡的數字都找出來，順便記下後面接的單位：g＝個、p＝箱或件、k＝公斤 */
+function cnvNums(text) {
+  const t = String(text || '').normalize('NFKC').replace(/,/g, '');
+  const N = '0-9零〇一壹二貳兩两三參四肆五伍六陸七柒八捌九玖十拾百佰千仟萬万';
+  const re = new RegExp('(第)?([' + N + ']+)(?:\\s*[點点.]\\s*([0-9零〇一二兩两三四五六七八九]+|半))?\\s*(公斤|公克|kg|KG|Kg|個|个|顆|支|把|件|箱|包|捆|袋|組|组)?(半)?', 'g');
+  const out = []; let m;
+  while ((m = re.exec(t))) {
+    if (m[1] || m[4] === '組' || m[4] === '组') continue;   // 「第一組」「兩組」不是數字
+    let v = cnvInt(m[2]); if (!/[0-9零〇一壹二貳兩两三參四肆五伍六陸七柒八捌九玖十拾]/.test(m[2])) continue;
+    if (m[3] === '半') v += 0.5; else if (m[3]) v = Number(v + '.' + [...m[3]].map(c => /\d/.test(c) ? c : CNV_D[c]).join(''));
+    if (m[5]) v += 0.5;
+    if (m[4] === '公克') v = v / 1000;
+    const u = !m[4] ? '' : /公斤|公克|kg/i.test(m[4]) ? 'k' : /個|个|顆|支|把/.test(m[4]) ? 'g' : 'p';
+    if (!isNaN(v)) out.push({ v: Math.round(v * 1000) / 1000, u: u });
+  }
+  return out;
+}
+/** 聽到的話換成要填的格子：w＝盤秤重量（可以先講秤幾個）、bN＝第 N 組箱重（可以接著講幾箱） */
+function cnvFill(what, text) {
+  const ns = cnvNums(text), f = {};
+  if (what === 'w') {
+    const g = ns.find(n => n.u === 'g' && [10, 20, 50, 100].includes(n.v)); if (g) f.s = String(g.v);
+    const w = ns.find(n => n !== g && n.u !== 'p'); if (w) f.w = String(w.v);
+  } else {
+    const p = ns.find(n => n.u === 'p'), k = ns.find(n => n.u === 'k');
+    const rest = ns.filter(n => n !== p && n !== k);
+    const bw = k || rest.shift(), bp = p || (bw ? rest.shift() : null);
+    if (bw) f.bw = String(bw.v);
+    if (bp && Number.isInteger(bp.v)) f.bp = String(bp.v);
+  }
+  return f;
+}
+const cnvSay = (what, f) => (what === 'w' ? (f.s ? '盤秤數量 <b>' + esc(f.s) + '</b> 個、' : '') + (f.w ? '盤秤重量 <b style="font-size:18px">' + esc(f.w) + '</b> 公斤' : '')
+  : (f.bw ? cnWhat(what) + ' <b style="font-size:18px">' + esc(f.bw) + '</b> 公斤' : '') + (f.bp ? (f.bw ? ' × ' : cnWhat(what) + '件數 ') + '<b style="font-size:18px">' + esc(f.bp) + '</b> 件' : '')).replace(/、$/, '');
+
+/** 聽一句話：先用瀏覽器內建聽寫（Android Chrome、iPhone Safari），不行就錄音給 Gemini 聽 */
+let CNV_REC = null;   // 正在錄音時：{ stop() }
+const CNV_SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+function cnvHear(done, fail, useAi) {
+  const SR = CNV_SR();
+  const inTg = !!(window.Telegram && Telegram.WebApp && Telegram.WebApp.initData);   // Telegram 裡面的內建聽寫常常不能用，直接錄音
+  if (SR && !inTg && !(CNT && CNT.noSR)) {
+    let got = false, end = false; const sr = new SR();
+    sr.lang = 'zh-TW'; sr.interimResults = false; sr.maxAlternatives = 3; sr.continuous = false;
+    const tmo = setTimeout(() => { try { sr.stop(); } catch (e) {} }, 9000);
+    sr.onresult = e => { got = true; const a = [...e.results[0]].map(x => x.transcript); done(a.find(x => cnvNums(x).length) || a[0]); };
+    sr.onerror = e => { if (end) return; end = true; clearTimeout(tmo);
+      if (e.error === 'no-speech' || e.error === 'aborted') { fail('沒聽到聲音，按 🎤 再講一次'); return; }
+      if (CNT) CNT.noSR = true;   // 這支手機或這個 app 不能用內建聽寫，之後都改錄音
+      if (useAi) cnvRecord(done, fail); else fail('這裡不能用語音，請自己打字'); };
+    sr.onend = () => { clearTimeout(tmo); if (!got && !end) { end = true; fail('沒聽到聲音，按 🎤 再講一次'); } };
+    CNV_REC = { stop: () => { try { sr.stop(); } catch (e) {} } };
+    try { sr.start(); } catch (e) { end = true; if (CNT) CNT.noSR = true; if (useAi) cnvRecord(done, fail); else fail('這裡不能用語音，請自己打字'); }
+    return;
+  }
+  if (useAi) cnvRecord(done, fail); else fail('這裡不能用語音，請自己打字');
+}
+/** 錄最多 7 秒（按「講完了」就停），轉成 16k WAV 送後端讓 Gemini 聽寫 */
+async function cnvRecord(done, fail) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('這裡打不開麥克風，請自己打字'); return; }
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { fail(e.name === 'NotAllowedError' ? '沒有允許使用麥克風，請在設定裡允許' : '找不到麥克風'); return; }
+  const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), src = ac.createMediaStreamSource(st), pr = ac.createScriptProcessor(4096, 1, 1), buf = [];
+  pr.onaudioprocess = e => buf.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(pr); pr.connect(ac.destination);
+  let stopped = false; const tmo = setTimeout(() => stop(), 7000);
+  const stop = async () => { if (stopped) return; stopped = true; clearTimeout(tmo); CNV_REC = null;
+    pr.disconnect(); src.disconnect(); st.getTracks().forEach(x => x.stop()); const rate = ac.sampleRate; ac.close();
+    const len = buf.reduce((a, b) => a + b.length, 0); if (len < rate * 0.4) { fail('錄太短了，按 🎤 再講一次'); return; }
+    if (CNT && CNT.read) { CNT.read.listen = false; CNT.read.busy = true; render(); }
+    const all = new Float32Array(len); let o = 0; buf.forEach(b => { all.set(b, o); o += b.length; });
+    try { const j = await api('inbPrintCountVoice', { cid: CNT.cid, data: cnvWav(all, rate) }); if (j.text) done(j.text); else fail(j.msg || '聽不清楚，按 🎤 再講一次'); }
+    catch (e) { fail(e.message); } };
+  CNV_REC = { stop: stop, ai: true };
+  if (CNT && CNT.read) { CNT.read.ai = true; render(); }
+}
+function cnvWav(f32, rate) {
+  const to = 16000, k = rate / to, n = Math.floor(f32.length / k), dv = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, s) => [...s].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, to, true); dv.setUint32(28, to * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { let s = 0, a = Math.floor(i * k), b = Math.min(f32.length, Math.floor((i + 1) * k)); for (let j = a; j < b; j++) s += f32[j]; s /= Math.max(1, b - a);
+    dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true); }
+  let bin = ''; const u8 = new Uint8Array(dv.buffer); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+/** 🎤 鍵：在盤秤重量和每組箱重旁邊 */
+function cnMic(it, what, can) { return can ? '<button class="ckph" data-cnmic="' + it.r + '" data-what="' + what + '" title="用講的填' + (what === 'w' ? '盤秤重量' : '箱重和件數') + '" aria-label="用講的填">🎤</button>' : ''; }
+/** 按 🎤 開始聽；聽到的先顯示給盤點人看，按「填入」才算數（跟拍秤一樣） */
+function cnvStart(it, what) {
+  if (!it) return; if (CNV_REC) CNV_REC.stop();
+  CNT.read = { r: it.r, what: what, mic: true, listen: true }; render();
+  cnvHear(text => { if (!CNT || !CNT.read || String(CNT.read.r) !== String(it.r)) return; const f = cnvFill(what, text);
+      CNT.read = { r: it.r, what: what, mic: true, text: text, f: f }; render(); },
+    msg => { if (!CNT) return; CNT.read = { r: it.r, what: what, mic: true, text: '', msg: msg }; render(); }, !!CNT.ai);
+}
+function cnvBox(it) {
+  const x = CNT.read;
+  if (x.listen) return '<div class="cnread">🎤 ' + (x.ai ? '錄音中，講「' : '在聽，講「') + (x.what === 'w' ? '十個 五點六' : '十七點三 七十箱') + '」' +
+    '<div style="display:flex;gap:6px;margin-top:6px"><button class="pri" data-cnmstop>講完了</button></div></div>';
+  if (x.busy) return '<div class="cnread"><span class="spin"></span> 聽聽看你講什麼…</div>';
+  const say = x.f ? cnvSay(x.what, x.f) : '';
+  if (!say) return '<div class="cnread">🎤 ' + (x.text ? '聽到「' + esc(x.text) + '」，但沒聽到數字' : esc(x.msg || '沒聽清楚')) +
+    '<div style="display:flex;gap:6px;margin-top:6px"><button class="sm" data-cnmic="' + it.r + '" data-what="' + x.what + '">🎤 再講一次</button><button class="sm" data-cnrx>我自己填</button></div></div>';
+  return '<div class="cnread">🎤 聽到「' + esc(x.text) + '」<div>' + say + '</div>' +
+    '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="pri" data-cnmok>✓ 對，填入</button><button class="sm" data-cnmic="' + it.r + '" data-what="' + x.what + '">🎤 再講一次</button><button class="sm" data-cnrx>✕ 不對</button></div></div>';
+}
+function cnvOk() {
+  const x = CNT.read, it = x && cnItem(x.r); if (!it || !x.f) return;
+  if (x.what === 'w') { if (x.f.s) it.s = x.f.s; if (x.f.w) it.w = x.f.w; }
+  else { const k = Number(x.what.slice(1)); it.b = it.b || []; while (it.b.length <= k) it.b.push(['', '']); if (x.f.bw) it.b[k][0] = x.f.bw; if (x.f.bp) it.b[k][1] = x.f.bp; }
+  CNT.read = null; cnQueue(it); haptic('success'); render(); toast('已填入');
+}
+/** 搜尋旁的 🎤：講品名或編號，直接跳到那一列 */
+function cnvFind() {
+  if (CNV_REC) CNV_REC.stop();
+  const inp = document.querySelector('[data-cns]'); if (inp) { inp.value = ''; inp.placeholder = '🎤 在聽，講品名或編號…'; }
+  cnvHear(text => { const q = String(text).replace(/[。，,.\s]+$/g, '').trim(); if (inp) { inp.value = q; inp.placeholder = '🔎 找品名：打幾個字就好'; } cnSearch(q);
+      const tr = document.querySelector('.cntb tr[data-cnrow]:not([style*="none"])'); if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+    msg => { if (inp) inp.placeholder = '🔎 找品名：打幾個字就好'; toast(msg, true); }, !!(CNT.ai && CNT.can));
 }
 
 /** 照片先在手機上壓縮（長邊 1600px），上傳快、Drive 也不會塞爆 */
