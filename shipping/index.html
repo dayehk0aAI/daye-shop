@@ -155,6 +155,17 @@ const dWord = c => isIn(c) ? '可領' : 'ETD';
 const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
+// 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
+const PAGE_VER = '2026-12-23b';
+try {
+  if (!sessionStorage.getItem('pageVerCheck')) {
+    sessionStorage.setItem('pageVerCheck', '1');
+    fetch(location.pathname + '?pv=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+      const m = t.match(/const PAGE_VER = '([^']+)'/);
+      if (m && m[1] !== PAGE_VER) { const u = new URL(location.href); u.searchParams.set('v', m[1]); location.replace(u.pathname + u.search + location.hash); }
+    }).catch(() => {});
+  }
+} catch (e) {}
 let deskToken = '';
 try {
   const u = new URL(location.href), t = u.searchParams.get('t');
