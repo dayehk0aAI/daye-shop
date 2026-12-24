@@ -177,7 +177,7 @@ const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
 // 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
-const PAGE_VER = '2026-12-24b';
+const PAGE_VER = '2026-12-24c';
 try {
   if (!sessionStorage.getItem('pageVerCheck')) {
     sessionStorage.setItem('pageVerCheck', '1');
@@ -1522,7 +1522,7 @@ function inbFiles(c) {
   const b = c.inb || {}, btn = (k, t, on) => '<button class="sm" data-inb="' + k + '"' + (on ? '' : ' disabled') + '>' + t + '</button>';
   return '<div style="margin:8px 0 4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px"><div class="mt" style="font-weight:700;color:var(--ink)">📂 這一批的檔案</div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + btn('fFollowX', '📄 跟櫃單 Excel', b.followFile) + btn('fFollowE', '📱 電子跟櫃單', b.followTab) + btn('printOpen', '📄 盤點單 Excel', b.printFile) +
-    btn('countE', '📊 電子盤點單', b.printFile) + btn('fDir', '📂 16.進出貨單', true) + '</div>' +
+    btn('countE', '📊 電子盤點單', b.printFile) + (b.followPhotos ? btn('fPhotos', '📷 跟櫃照片', true) : '') + btn('fDir', '📂 16.進出貨單', true) + '</div>' +
     (b.followFile || b.printFile ? '<div class="mt" style="margin-top:4px">Excel 是一年一份，一批一個工作表，最新的一批放最前面</div>' : '') + '</div>';
 }
 /** 跟櫃這一步的內容 */
@@ -1573,6 +1573,7 @@ async function inbFollowClick(c, t, a) {
   if (a === 'fDir') { openUrl(DIR_1600); return true; }
   if (a === 'fFollowX') { if (b.followFile) openUrl(xlsxUrl(b.followFile)); return true; }
   if (a === 'fFollowE') { openFollow(c); return true; }
+  if (a === 'fPhotos') { if (b.followPhotos) openUrl(b.followPhotos); return true; }
   if (a === 'fLabel') { if (b.labelFile) openUrl('https://docs.google.com/spreadsheets/d/' + encodeURIComponent(b.labelFile) + '/edit'); return true; }
   if (a === 'fWho') { const n = t.dataset.n, s = followSel(c); u.followers = s.includes(n) ? s.filter(x => x !== n) : s.concat([n]); render(); return true; }
   if (a === 'fMake') { const s = followSel(c); if (!s.length) { toast('請先選跟櫃人', true); return true; }
@@ -1609,7 +1610,7 @@ async function openFollow(c) {
   render();
 }
 const foLine = r => FOL.lines.find(x => String(x.r) === String(r));
-function foSt(l) { if (l.got === '' || l.got === undefined) return 'todo'; if (l.pkgs === '' || l.pkgs === undefined) return 'done'; return Number(l.got) === Number(l.pkgs) ? 'done' : 'diff'; }
+function foSt(l) { if (l.got === '' || l.got === undefined || (!l.by && !l._t && !l.memo)) return 'todo'; if (l.pkgs === '' || l.pkgs === undefined) return 'done'; return Number(l.got) === Number(l.pkgs) ? 'done' : 'diff'; }
 function foStat() { const L = FOL.lines.filter(l => !l.extra); let d = 0, x = 0; L.forEach(l => { const s = foSt(l); if (s !== 'todo') d++; if (s === 'diff') x++; }); return { n: L.length, d: d, x: x }; }
 function foFind(list, q) {
   const qn = ckNorm(q); if (!qn) return list;
@@ -1638,7 +1639,8 @@ function folView() {
   const X = FOL.lines.filter(l => l.extra);
   if (X.length || FOL.addX) h += '<div style="font-weight:700;margin-top:12px">單上沒有的</div>' + X.map(l => foXCard(l)).join('') + (FOL.addX ? foXCard({ r: '', name: '', got: '', memo: '' }) : '');
   h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button data-foaddx>＋ 單上沒有的</button><button class="pri" data-fosend>' + (FOL.sending ? '<span class="spin"></span>' : FOL.sent ? '再送出一次' : '點完送出') + '</button>' +
-    (FOL.url ? '<a href="' + esc(FOL.url) + '" target="_blank" class="mt" style="margin-left:auto;align-self:center">打開電子跟櫃單試算表 ↗</a>' : '') + '</div>' +
+    (FOL.photoFolder ? '<a href="' + esc(FOL.photoFolder) + '" target="_blank" class="mt" style="margin-left:auto;align-self:center">📷 跟櫃照片資料夾 ↗</a>' : '') +
+    (FOL.url ? '<a href="' + esc(FOL.url) + '" target="_blank" class="mt" style="' + (FOL.photoFolder ? '' : 'margin-left:auto;') + 'align-self:center">打開電子跟櫃單試算表 ↗</a>' : '') + '</div>' +
     '<div class="mt" style="margin-top:6px">每填一格就自動存到「本年度中國進貨跟櫃單」；送出後跟櫃這一步就完成，進貨群組會收到結果。</div>';
   return h;
 }
@@ -1649,9 +1651,35 @@ function foCard(l) {
     : '<div style="font-weight:700;font-size:16px">' + esc(l.order ? l.order + '. ' : '') + esc(l.name) + (l.box ? ' <span class="chip wt" style="margin:0;background:#ffe9a8;color:#5b4300">外箱 ' + esc(l.box) + '</span>' : '') + ' <button class="sm" data-foren="' + l.r + '" aria-label="改名稱" style="min-height:28px;padding:0 8px">✏️</button></div>';
   return '<div class="focd ' + (s === 'done' ? 'ok' : s === 'diff' ? 'ng' : '') + '" data-forow="' + l.r + '">' + nm +
     '<div class="mt">應到 <b style="font-size:15px;color:#c62828">' + (l.pkgs === '' ? '（跟上一行同' + esc(l.pack || '箱') + '）' : esc(l.pkgs) + '</b> <b style="font-size:15px">' + esc(l.pack || '')) + '</b>・數量 ' + esc(l.qty || '—') + (l.codes ? '・' + esc(l.codes) : '') + (l.cn ? '・中國名稱 ' + esc(l.cn) : '') + '</div>' +
-    '<div class="focnt"><button data-fom="' + l.r + '" aria-label="減一">−</button><input inputmode="numeric" data-fog="' + l.r + '" value="' + esc(l.got) + '" placeholder="實點件數" aria-label="實點件數"><button data-fop="' + l.r + '" aria-label="加一">＋</button><button class="same" data-fosame="' + l.r + '">✓ 一樣</button></div>' +
+    '<div class="focnt"><button data-fom="' + l.r + '" aria-label="減一">−</button><input inputmode="numeric" data-fog="' + l.r + '" value="' + esc(l.got === '' && l.pkgs !== '' ? l.pkgs : l.got) + '" placeholder="實點件數" aria-label="實點件數"><button data-fop="' + l.r + '" aria-label="加一">＋</button><button class="same" data-fosame="' + l.r + '">✓ 一樣</button></div>' +
     '<input class="fomemo" data-fomemo="' + l.r + '" value="' + esc(l.memo) + '" placeholder="' + (s === 'diff' ? '件數不一樣，請寫原因（例如少 1 箱）' : '備註（例如箱子破、受潮）') + '" aria-label="備註">' +
-    (l.by ? '<div class="mt">' + esc(l.by) + ' ' + esc(l.at) + '</div>' : '') + '</div>';
+    foPhotos(l) + (l.by ? '<div class="mt">' + esc(l.by) + ' ' + esc(l.at) + '</div>' : '') + '</div>';
+}
+/** 📷 拍這項放在哪個棧板（可多張、可刪） */
+function foPhotos(l) {
+  const ps = String(l.photo || '').split(/\s+/).filter(Boolean);
+  const links = ps.map((u, i) => '<a href="' + esc(u) + '" target="_blank" class="mt">📷' + (i + 1) + '</a>' + (l.upl ? '' : FOL.delAsk === l.r + '|' + i ? '<button class="ckx ask" data-fopdel="' + l.r + '" data-i="' + i + '" aria-label="確定刪除照片' + (i + 1) + '">確定刪？</button>' : '<button class="ckx" data-fopdel="' + l.r + '" data-i="' + i + '" aria-label="刪除照片' + (i + 1) + '">✕</button>') + ' ').join('');
+  const up = l.upl ? '<span class="spin"></span> ' : '';
+  const cam = TOUCH ? '<label class="ckph">📷 拍棧板<input type="file" accept="image/*" capture="environment" data-foup="' + l.r + '" hidden></label>' : '<button class="ckph" data-focam="' + l.r + '">📷 拍棧板</button>';
+  return '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + links + up + cam + ' <label class="ckph">🖼 相片<input type="file" accept="image/*" data-foup="' + l.r + '" hidden></label></div>';
+}
+async function foUpload(l, data) {
+  if (!l || !data || !FOL) return; const cid = FOL.cid, r = l.r, key = folKey(l), mine = () => (FOL && FOL.cid === cid ? foLine(r) : null);
+  l.upl = 1; render(); busy++;
+  try { const j = await api('inbFollowPhoto', { cid: cid, r: r, key: key, data: data });
+    if (FOL && FOL.cid === cid && j.follow.photoFolder) FOL.photoFolder = j.follow.photoFolder;
+    const n = (j.follow.lines || []).find(x => folKey(x) === key), m = mine(); if (n && m) m.photo = n.photo; toast('照片已存到這一批的跟櫃照片資料夾'); haptic('success'); }
+  catch (e) { toast(e.message, true); haptic('error'); }
+  finally { busy--; l.upl = 0; const m = mine(); if (m) m.upl = 0; render(); }
+}
+async function foDelPhoto(l, i) {
+  const ps = String(l.photo || '').split(/\s+/).filter(Boolean), u = ps[i]; if (!u || !FOL) return;
+  const cid = FOL.cid, r = l.r, key = folKey(l), mine = () => (FOL && FOL.cid === cid ? foLine(r) : null);
+  l.upl = 1; FOL.delAsk = ''; render(); busy++;
+  try { const j = await api('inbFollowPhotoDel', { cid: cid, r: r, key: key, url: u });
+    const n = (j.follow.lines || []).find(x => folKey(x) === key), m = mine(); if (m) m.photo = n ? n.photo : ps.filter((x, k) => k !== i).join('\n'); toast('照片已刪除'); }
+  catch (e) { toast(e.message, true); }
+  finally { busy--; l.upl = 0; const m = mine(); if (m) m.upl = 0; render(); }
 }
 function foXCard(l) {
   return '<div class="focd ng"><input data-foxn="' + l.r + '" value="' + esc(l.name) + '" placeholder="品名" style="width:100%;min-height:36px" aria-label="單上沒有的品名">' +
@@ -1682,8 +1710,10 @@ function folClick(t) {
   const d = t.dataset;
   if ('foback' in d) { if (CNV_REC) CNV_REC.stop(); view = 'eq'; render(); return true; }
   if (d.foflt) { FOL.flt = d.foflt; render(); return true; }
-  if (d.fop || d.fom) { const l = foLine(d.fop || d.fom); if (!l) return true; const n = Math.max(0, (Number(l.got) || 0) + (d.fop ? 1 : -1)); l.got = String(n); foQueue(l); render(); return true; }
-  if (d.fosame) { const l = foLine(d.fosame); if (!l) return true; if (l.pkgs === '') { toast('這一行跟上一行同一件，點上一行就好；也可以自己填 0'); return true; } l.got = String(l.pkgs); foQueue(l); haptic('success'); render(); return true; }
+  if (d.focam) { const l = foLine(d.focam); if (l) ckCamera(l, data => foUpload(l, data)); return true; }
+  if (d.fopdel) { const l = foLine(d.fopdel), k = d.fopdel + '|' + d.i; if (!l) return true; if (FOL.delAsk === k) foDelPhoto(l, Number(d.i)); else { FOL.delAsk = k; render(); setTimeout(() => { if (FOL && FOL.delAsk === k) { FOL.delAsk = ''; render(); } }, 4000); } return true; }
+  if (d.fop || d.fom) { const l = foLine(d.fop || d.fom); if (!l) return true; const n = Math.max(0, (Number(l.got === '' ? l.pkgs : l.got) || 0) + (d.fop ? 1 : -1)); l.got = String(n); l._t = 1; foQueue(l); render(); return true; }
+  if (d.fosame) { const l = foLine(d.fosame); if (!l) return true; if (l.pkgs === '') { toast('這一行跟上一行同一件，點上一行就好；也可以自己填 0'); return true; } l.got = String(l.pkgs); l._t = 1; foQueue(l); haptic('success'); render(); return true; }
   if (d.foren) { FOL.ren = Number(d.foren); FOL.renv = undefined; render(); const i = document.querySelector('[data-forn]'); if (i) i.focus(); return true; }
   if ('forc' in d) { FOL.ren = null; render(); return true; }
   if (d.fors) { const l = foLine(d.fors), i = document.querySelector('[data-forn]'), name = i ? i.value.trim() : ''; if (!l || !name) { toast('名稱不能空白', true); return true; }
@@ -1699,7 +1729,7 @@ async function foSend(force) {
   if (Object.keys(FOL.pend).length) { clearTimeout(FOL.timer); await foFlush(); }
   FOL.sending = true; render(); busy++;
   try { const j = await api('inbFollowSend', { cid: FOL.cid, force: force ? 1 : 0 });
-    if (j.need) { FOL.sending = false; render(); if (confirm('還有 ' + j.need + ' 行沒點，確定要送出嗎？')) return foSend(true); return; }
+    if (j.need) { FOL.sending = false; render(); if (confirm('還有 ' + j.need + ' 行還沒確認，會照應到的件數送出，確定嗎？')) return foSend(true); return; }
     const c = C(FOL.cid); if (c && j.container) Object.assign(c, j.container);
     FOL.sending = false; boom('跟櫃單已送出'); toast(j.msg || '已送出'); view = 'eq'; render(); }
   catch (e) { FOL.sending = false; render(); toast(e.message, true); }
@@ -1714,7 +1744,8 @@ function foMic() {
 function folChange(el) {
   const d = el.dataset;
   if ('fos' in d) return true;
-  if (d.fog !== undefined || d.fomemo !== undefined) { const l = foLine(d.fog ?? d.fomemo); if (!l) return true; if (d.fog !== undefined) { const v = el.value.trim(); if (v !== '' && isNaN(Number(v))) { toast('實點件數要填數字', true); return true; } l.got = v; } else l.memo = el.value.trim(); foQueue(l); foRender(); return true; }
+  if (d.foup && el.files && el.files[0]) { const l = foLine(d.foup), f = el.files[0]; el.value = ''; shrink(f).then(o => foUpload(l, o.data)).catch(e => toast(e.message, true)); return true; }
+  if (d.fog !== undefined || d.fomemo !== undefined) { const l = foLine(d.fog ?? d.fomemo); if (!l) return true; if (d.fog !== undefined) { const v = el.value.trim(); if (v !== '' && isNaN(Number(v))) { toast('實點件數要填數字', true); return true; } l.got = v; l._t = 1; } else l.memo = el.value.trim(); foQueue(l); foRender(); return true; }
   if (d.foxn !== undefined || d.foxc !== undefined || d.foxm !== undefined) { foExtra(el); return true; }
   if (d.forn !== undefined) { FOL.renv = el.value; return true; }
   return false;
