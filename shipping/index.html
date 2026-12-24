@@ -175,7 +175,7 @@ const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
 // 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
-const PAGE_VER = '2026-12-23d';
+const PAGE_VER = '2026-12-24a';
 try {
   if (!sessionStorage.getItem('pageVerCheck')) {
     sessionStorage.setItem('pageVerCheck', '1');
@@ -1153,9 +1153,24 @@ async function costLoad(c) {
   COST = { cid: c.id, loading: true }; render();
   try {
     const j = await api('inbCostLoad', { cid: c.id }); const s = j.state || {};
-    COST = Object.assign({ cid: c.id, loading: false }, j, { st: { kind: s.kind || j.kind || '散貨', fees: s.fees || {}, rmb: s.rmb || j.rmbDefault || 4.6, other: s.other || [], cn: s.cn || [], prices: s.prices || {}, tqPhoto: s.tqPhoto || '', tqBy: s.tqBy || '' } });
+    COST = Object.assign({ cid: c.id, loading: false }, j, { st: { kind: s.kind || j.kind || '散貨', fees: s.fees || {}, rmb: s.rmb || j.rmbDefault || 4.6, other: s.other || [], cn: s.cn || [], prices: s.prices || {}, vols: s.vols || {}, pcts: s.pcts || {}, tqPhoto: s.tqPhoto || '', tqBy: s.tqBy || '' } });
   } catch (e) { COST.loading = false; COST.err = e.message; }
   render();
+}
+/** 跟後端 inbCostShares_ 同一套：手填攤% 優先，其他品項分剩下的，全部有體積照體積，不然照件數，件數都沒有照數量 */
+function costShares(list, st) {
+  const pct = st.pcts || {}, vols = st.vols || {}, has = (o, k) => o[k] !== undefined && o[k] !== '';
+  const vol = it => has(vols, it.key) ? +vols[it.key] : (+it.vol || 0);
+  const man = list.filter(it => has(pct, it.key)), rest = list.filter(it => !has(pct, it.key));
+  const sumP = man.reduce((a, it) => a + +pct[it.key], 0), left = Math.max(0, 1 - sumP / 100);
+  let basis, w;
+  if (rest.length && rest.every(it => vol(it) > 0)) { basis = '體積'; w = vol; }
+  else if (rest.some(it => +it.pk > 0)) { basis = '件數'; w = it => +it.pk || 0; }
+  else { basis = '數量'; w = it => +it.qty || 0; }
+  const tot = rest.reduce((a, it) => a + w(it), 0), sh = {};
+  man.forEach(it => { sh[it.key] = +pct[it.key] / 100; });
+  rest.forEach(it => { sh[it.key] = tot ? left * w(it) / tot : 0; });
+  return { sh, basis: rest.length ? basis : '', sumP, manual: man.length, noVol: rest.filter(it => !(vol(it) > 0)).length, vol };
 }
 /** 跟後端 inbCostCalc_ 同一套算法 */
 function costCalc() {
@@ -1164,8 +1179,7 @@ function costCalc() {
   const tw = (st.kind === '整櫃' ? (+f.tow || 0) + (+f.unload || 0) : (+f.freight || 0)) + (+f.promo || 0) + (+f.tq || 0) + st.other.reduce((a, o) => a + (+o.v || 0), 0);
   const cn = st.cn.reduce((a, o) => a + (+o.v || 0), 0) * rmb;
   const list = (X.items || []).filter(it => +it.qty > 0);
-  const pkAll = list.reduce((a, it) => a + (+it.pk || 0), 0), qAll = list.reduce((a, it) => a + +it.qty, 0);
-  const share = it => pkAll ? (+it.pk || 0) / pkAll : +it.qty / (qAll || 1);
+  const S = costShares(list, st), share = it => S.sh[it.key] || 0;
   const grp = {}, no = {}; let n = 0;
   (decl.groups || []).forEach(g => { n++; const m0 = g.keys.map(k => (X.items.find(it => it.key === k) || {}).code).map(c => map[c]).find(m => m && m.rate !== '') || {}; g.keys.forEach(k => { grp[k] = m0.rate; no[k] = n; }); });
   (decl.single || []).forEach(k => { if (!no[k]) no[k] = ++n; });
@@ -1207,6 +1221,7 @@ function costBody(c) {
     (can ? '<div class="csrow"><button class="sm" data-cscadd>＋ 大陸費用</button></div>' : '') +
     '<div class="csrow"><span class="csl">人民幣匯率</span><input inputmode="decimal" data-csrmb value="' + esc(st.rmb) + '" style="width:90px"' + dis + '></div><div class="csrow"><b>合計 ¥' + dcN0(T.cn) + '</b><span class="mt">約 ' + dcN0(T.cn * (+st.rmb || 0)) + ' 元</span></div></div></div>';
   const R = costCalc();
+  h += costShareBody(X, can);
   h += '<h3 class="dch">單價（人民幣）</h3><div class="mt">自己填的優先；沒填用上一次算成本用過的同編號單價（暫估）。中國出貨面板有實付單價後改讀那邊。</div>' +
     '<div style="overflow-x:auto"><table class="cktb"><thead><tr><th>產品</th><th>數量</th><th>報單項次</th><th>單價</th><th>來源</th></tr></thead><tbody>' +
     R.map(r => '<tr><td><b>' + esc(r.it.code || '未填') + '</b><div class="mt">' + esc(r.it.tw) + '</div><div class="mt">中國：' + esc(r.it.cn || '—') + '</div></td><td class="nm" style="text-align:right">' + dcN0(r.it.qty) + '</td><td class="nm">' + esc(r.no || '—') + '</td><td><input inputmode="decimal" data-csprice="' + r.it.key + '" value="' + esc(st.prices[r.it.key] ?? '') + '" placeholder="' + esc(r.src === '暫估' ? r.p : '人民幣') + '" style="width:90px"' + dis + '></td><td data-cssrc="' + r.it.key + '">' + costSrc(r) + '</td></tr>').join('') + '</tbody></table></div>';
@@ -1220,12 +1235,34 @@ function costBody(c) {
   }
   return h;
 }
+function costShareBody(X, can) {
+  const st = X.st, list = (X.items || []).filter(it => +it.qty > 0), S = costShares(list, st), T = costTotals(), twAll = T.tw, cnAll = T.cn * (+st.rmb || 0);
+  const dis = can ? '' : ' disabled', pc = x => (Math.round(x * 10000) / 100) + '%';
+  const why = S.basis === '體積' ? '全部品項都有體積，照<b>體積</b>攤' :
+    S.basis === '件數' ? (S.noVol ? '有 ' + S.noVol + ' 項沒有體積，所以先照<b>件數</b>攤（件數空白的品項不攤，通常是跟上一列裝同一箱）' : '照<b>件數</b>攤') :
+    S.basis === '數量' ? '體積、件數都沒有，照<b>數量</b>攤' : '每一項都手填了攤%';
+  let warn = '';
+  if (S.sumP > 100) warn = '手填的攤% 加起來 ' + (Math.round(S.sumP * 100) / 100) + '%，超過 100%，費用會多算。';
+  else if (S.manual && S.manual === list.length && Math.abs(S.sumP - 100) > 0.01) warn = '每一項都手填了，但加起來是 ' + (Math.round(S.sumP * 100) / 100) + '%，不是 100%，費用會' + (S.sumP < 100 ? '少' : '多') + '算。';
+  let h = '<h3 class="dch">攤費用（台灣費用、大陸費用）</h3><div class="mt">' + why + '。有手填「攤%」的照你填的，其他品項分剩下的' + (S.manual ? '（手填 ' + S.manual + ' 項共 ' + (Math.round(S.sumP * 100) / 100) + '%）' : '') + '。體積從來源表「' + esc(X.tab) + '」的體積欄讀，空白可以在這裡補。</div>' +
+    (warn ? '<div class="wn a" style="margin-top:6px"><span>⚠</span><span>' + warn + '</span></div>' : '');
+  h += '<div style="overflow-x:auto"><table class="cktb"><thead><tr><th>產品</th><th>件數</th><th>體積 m³</th><th>攤%</th><th>分到台灣費用</th><th>分到大陸費用</th></tr></thead><tbody>' +
+    list.map(it => { const k = it.key, sh = S.sh[k] || 0, ov = st.vols[k], op = st.pcts[k];
+      return '<tr><td><b>' + esc(it.code || '未填') + '</b><div class="mt">' + esc(it.tw) + '</div></td><td class="nm" style="text-align:right">' + (it.pk === '' || it.pk == null ? '<span class="mt">空白</span>' : dcN0(it.pk)) + '</td>' +
+        '<td><input inputmode="decimal" data-csvol="' + k + '" value="' + esc(ov ?? '') + '" placeholder="' + esc(+it.vol > 0 ? it.vol : '沒有') + '" style="width:70px"' + dis + '></td>' +
+        '<td><input inputmode="decimal" data-cspct="' + k + '" value="' + esc(op ?? '') + '" placeholder="' + esc(pc(sh)) + '" style="width:70px"' + dis + '>' + (op !== undefined && op !== '' ? '<div class="mt" style="color:var(--ok)">手填</div>' : '') + '</td>' +
+        '<td class="nm" style="text-align:right">' + dcN0(twAll * sh) + '</td><td class="nm" style="text-align:right">' + dcN0(cnAll * sh) + '</td></tr>'; }).join('') +
+    '</tbody></table></div>';
+  return h;
+}
 const costSrc = r => r.src === '手填' ? '<span class="chip ok">手填</span>' : r.src === '暫估' ? '<span class="chip wt">暫估</span><div class="mt">上次 ' + esc(r.from) + '</div>' : '<span class="chip rd">缺單價</span>';
 function costInput(el) {
   const d = el.dataset, st = COST.st, v = dcNum(el.value);
   if (d.csfee) { st.fees[d.csfee] = v; if (d.csfee === 'tq') st.tqBy = '自己打的'; }
   else if ('csrmb' in d) st.rmb = v;
   else if (d.csprice) { if (v === '') delete st.prices[d.csprice]; else st.prices[d.csprice] = v; const r = costCalc().find(x => String(x.it.key) === d.csprice), s = document.querySelector('[data-cssrc="' + d.csprice + '"]'); if (r && s) s.innerHTML = costSrc(r); }
+  else if (d.csvol) { if (v === '') delete st.vols[d.csvol]; else st.vols[d.csvol] = v; }
+  else if (d.cspct) { const p = dcNum(String(el.value).replace('%', '')); if (p === '') delete st.pcts[d.cspct]; else st.pcts[d.cspct] = p; }
   else if (d.csoname !== undefined) st.other[+d.csoname].n = el.value;
   else if (d.csoval !== undefined) st.other[+d.csoval].v = v;
   else if (d.cscname !== undefined) st.cn[+d.cscname].n = el.value;
@@ -1266,7 +1303,7 @@ async function costChange(c, el) {
     } catch (e) { toast(e.message, true); } finally { COST.reading = false; render(); }
     return true;
   }
-  if (d.csfee || 'csrmb' in d || d.csoval !== undefined || d.cscval !== undefined) { render(); return true; }   // 離開格子才重畫合計
+  if (d.csfee || 'csrmb' in d || d.csoval !== undefined || d.cscval !== undefined || d.csvol || d.cspct) { render(); return true; }   // 離開格子才重畫合計
   return false;
 }
 
