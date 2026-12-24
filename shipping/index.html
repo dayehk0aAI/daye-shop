@@ -115,6 +115,8 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 .cklb{display:none}
 .cnin{display:flex;gap:4px;align-items:center}.cnbx{display:flex;gap:4px;align-items:center;margin:2px 0}.cnbx input{max-width:110px}.cnbx input[data-cnbp]{max-width:76px}
 .cntb select{min-height:34px;font-size:15px;width:100%}.cnread{margin-top:6px;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;background:var(--bg)}
+.focards{display:flex;flex-direction:column;gap:8px;margin-top:8px}.focd{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);margin-top:6px}.focd.ok{background:var(--okbg)}.focd.ng{background:var(--badbg)}
+.focnt{display:flex;gap:6px;margin-top:8px;align-items:center}.focnt button{min-width:48px;min-height:44px;font-size:20px}.focnt input{width:100px;min-height:44px;font-size:20px;text-align:center}.focnt .same{font-size:15px;min-width:0}.fomemo{width:100%;margin-top:6px;min-height:36px}
 /* 台灣進貨 */
 .twlast{display:inline-block;margin-top:4px;font-size:12px;padding:2px 8px;border-radius:7px;background:var(--soft);color:var(--ink);font-weight:400}.twlast.ng{background:var(--badbg);color:var(--bad)}
 .twrefs{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}.twth{min-height:28px;font-size:12px;padding:2px 9px;border-radius:8px}.twth.w{color:#9a4b0c;border-color:#e8b27f}
@@ -175,7 +177,7 @@ const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
 // 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
-const PAGE_VER = '2026-12-24a';
+const PAGE_VER = '2026-12-24b';
 try {
   if (!sessionStorage.getItem('pageVerCheck')) {
     sessionStorage.setItem('pageVerCheck', '1');
@@ -212,7 +214,7 @@ if (tg) {
   tg.ready(); tg.expand();
   document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light';
   tg.onEvent('themeChanged', () => { document.documentElement.dataset.theme = tg.colorScheme === 'dark' ? 'dark' : 'light'; });
-  tg.BackButton.onClick(() => { view = view === 'decl' ? (DECL && DECL.from === 'eq' && C(cur) ? 'eq' : 'home') : view === 'chk' && CHK && CHK.tw ? 'home' : view === 'chk' || view === 'cnt' ? 'eq' : view === 'eq' ? backView(C(cur)) : 'home'; render(); });
+  tg.BackButton.onClick(() => { view = view === 'decl' ? (DECL && DECL.from === 'eq' && C(cur) ? 'eq' : 'home') : view === 'chk' && CHK && CHK.tw ? 'home' : view === 'chk' || view === 'cnt' || view === 'fol' ? 'eq' : view === 'eq' ? backView(C(cur)) : 'home'; render(); });
 }
 const haptic = t => { try { tg && tg.HapticFeedback.notificationOccurred(t || 'success'); } catch (e) {} };
 
@@ -467,6 +469,7 @@ function inbEx(c, r, x, dn, can) {
   }
   if (r.id === 'I08') { const k = String(b.check || '').split('/').map(Number), dn8 = k[0] || 0, n8 = k[1] || 0, ng8 = k[2] || 0;
     return { html: '<div style="display:flex;gap:10px;align-items:center;margin-top:6px">' + (n8 ? miniRing(dn8, n8, 34) : '') + '<button class="sm" data-inb="check">🔍 打開驗貨表' + (n8 ? '（' + dn8 + '/' + n8 + (ng8 ? '・不合格 ' + ng8 : '') + '）' : '') + '</button></div>' }; }
+  if (r.id === 'I10') return inbFollowEx(c, dn, can);
   if (r.id === 'I07') {
     let h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="sm" data-inb="count">📊 打開點數表' + (b.countTab ? '（' + esc(b.countTab) + '）' : '') + '</button>' +
       (b.printFile ? '<button class="sm" data-inb="printOpen">📄 盤點單</button><button class="sm" data-inb="countE">📋 電子盤點單</button>' : '') + '</div>';
@@ -548,6 +551,7 @@ async function inbCall(c, action, payload, okMsg) {
 }
 async function inbClick(c, t) {
   const u = ui(c), a = t.dataset.inb; keepInputs(c);
+  if (await inbFollowClick(c, t, a)) return;
   if (a === 'edit') { u.edit = !u.edit; render(); return; }
   if (a === 'tabs') { u.busy = 'tabs'; render(); busy++; try { const j = await api('inbTabs', { cid: c.id }); u.tabs = j.tabs; } catch (e) { toast(e.message, true); } finally { busy--; u.busy = ''; render(); } return; }
   if (a === 'pick') { const tb = u.tabs[Number(t.dataset.i)]; u.tab = tb.tab; u.file = tb.file; u.busy = 'sum'; render(); busy++;
@@ -600,7 +604,7 @@ function det() {
   if (tab === 'prod') body = c.prod.length ? '<div class="mt" style="padding:8px 0">生產數量預設等於出貨數量，對就按確認，不對再改。</div>' + c.prod.slice().sort((a, b) => !!a.by - !!b.by).map(p => prow(c, p)).join('') : '<p class="empty">還沒有品項</p>';
   else if (tab === 'decl' && isIn(c)) { const tb = c.inb && c.inb.tab; body = '<div style="padding:10px 0">' + (tb ? '<div class="mt">這批的出貨明細分頁 <b>' + esc(tb) + '</b></div><p><button class="pri" data-dcopenb="' + esc(tb) + '">📝 打開前置報關</button></p>' : '<div class="wn a"><span>ℹ</span><span>這批還沒選出貨明細分頁。報單還沒來的批次，可以在進貨面板首頁按「📝 前置報關」直接挑來源表分頁。</span></div><p><button data-declopen>📝 前置報關（挑分頁）</button></p>') + '</div>'; }
   else if (tab === 'cost' && isIn(c)) body = costBody(c);
-  else body = rulesFor(c).filter(r => r.stage === tab).map(r => row(c, r)).join('');
+  else body = (tab === 'post' && isIn(c) ? inbFiles(c) : '') + rulesFor(c).filter(r => r.stage === tab).map(r => row(c, r)).join('');
   return (tg ? '' : '<button class="sm" data-back style="margin-bottom:10px">← ' + esc(backView(c) === 'home' ? '進貨面板' : c.type) + '</button>') +
     '<div class="hd"><div><div style="font-size:22px;font-weight:800">' + esc(c.code + ' ' + c.port) + '</div><div class="mt">' + esc((isIn(c) ? [c.inb && c.inb.kind, c.inb && c.inb.company, '報單 ' + c.po, etdT(c) !== null ? '可領 ' + fd(etdT(c)) : '', c.inb && c.inb.arrived ? '到貨 ' + c.inb.arrived : ''] : [c.type, c.po ? 'P/O ' + c.po : '', 'ETD ' + c.etd, c.cutoff ? '結關 ' + cutTxt(c) : '']).filter(Boolean).join('・')) + (isIn(c) && c.inb && c.inb.summary ? '<br>' + esc(c.inb.summary) : '') + '</div><div id="cdt" class="nm" style="font-size:15px;font-weight:700;margin-top:4px" data-id="' + esc(c.id) + '"></div>' + tl(ms(c), c) + '</div><div style="display:flex;gap:8px;align-items:center">' + ring(c, 60) + (isIn(c) ? '' : '<div style="flex:1">' + box(pq(c)) + '</div>') + '</div></div>' +
     warns(c).map(x => '<div class="wn ' + x[0] + '" style="margin-top:8px"><span>⚠</span><span>' + esc(x[1]) + '</span></div>').join('') + key(c) +
@@ -612,7 +616,7 @@ function render() {
   $('#seg').hidden = !hasIn();
   $('#seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.panel === (tp ? 'tw' : ip ? 'in' : 'out')));
   $('#ttl').textContent = nm; document.title = nm;
-  $('#app').innerHTML = view === 'decl' ? declView() : view === 'chk' ? chkView() : view === 'cnt' ? cntView() : tp && view === 'home' ? twHome() : view === 'eq' ? det() : view === 'cat' ? ov() : home();
+  $('#app').innerHTML = view === 'decl' ? declView() : view === 'chk' ? chkView() : view === 'cnt' ? cntView() : view === 'fol' && FOL ? folView() : tp && view === 'home' ? twHome() : view === 'eq' ? det() : view === 'cat' ? ov() : home();
   if (tg) view === 'home' ? tg.BackButton.hide() : tg.BackButton.show();
   tick(); phLazy(); window.scrollTo(0, y);
 }
@@ -620,7 +624,7 @@ function tick() {
   ['#big', '#cdt'].forEach(s => { const el = $(s); if (!el) return; const c = C(el.dataset.id); if (c && etdT(c) !== null) el.textContent = (s === '#cdt' ? dWord(c) + ' 倒數 ' : '') + left(etdT(c) - now()).txt; });
 }
 setInterval(tick, 1000);
-setInterval(() => { if (!document.hidden && !busy && view !== 'chk' && view !== 'cnt' && !document.activeElement.matches('input,select') && !Object.values(inbUI).some(u => Object.keys(u).length)) load(true); }, 60000);
+setInterval(() => { if (!document.hidden && !busy && view !== 'chk' && view !== 'cnt' && view !== 'fol' && !document.activeElement.matches('input,select') && !Object.values(inbUI).some(u => Object.keys(u).length)) load(true); }, 60000);
 
 // ===== 互動 =====
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, bad ? 5000 : 2600); }
@@ -655,6 +659,7 @@ document.addEventListener('click', e => {
   if (view === 'chk' && chkClick(t)) return;
   if (twPanel() && view === 'home' && twClick(t)) return;
   if (view === 'cnt' && cntClick(t)) return;
+  if (view === 'fol' && FOL && folClick(t)) return;
   if ('declopen' in t.dataset) { declOpen('', view === 'eq' ? 'eq' : 'home'); return; }
   if (t.dataset.dcopenb) { declOpen(t.dataset.dcopenb, 'eq'); return; }
   if (view === 'decl' && DECL && declClick(t)) return;
@@ -700,6 +705,7 @@ document.addEventListener('change', async e => {
   const el = e.target;
   if (view === 'chk' && chkChange(el)) return;
   if (view === 'cnt' && cntChange(el)) return;
+  if (view === 'fol' && FOL && folChange(el)) return;
   const c = C(cur); if (!c) return;
   if (view === 'eq' && tab === 'cost' && COST && await costChange(c, el)) return;
   if (el.dataset.inbsel) { inbChange(c, el); return; }
@@ -1507,6 +1513,219 @@ document.addEventListener('click', async ev => {
   catch (e) { ov.remove(); toast('讀不到大圖：' + e.message, true); }
 }, true);
 
+// ===== 跟櫃（I10）：整櫃卸櫃時點件數。紙本跟櫃單一年一份 Excel、電子跟櫃單（手機卡片）、每板標示補印 =====
+const DIR_1600 = 'https://drive.google.com/drive/folders/14OYmOzEDyGPJO9uYIXLSMXfwfpWLABZ8';   // 16.進出貨單
+const xlsxUrl = id => 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
+function followSel(c) { const u = ui(c), b = c.inb || {}; if (u.followers) return u.followers; const s = b.follower ? b.follower.split('、').filter(Boolean) : []; return COUNTERS ? s.filter(n => COUNTERS.includes(n)) : s; }
+/** 到貨後最上面：這一批的檔案 */
+function inbFiles(c) {
+  const b = c.inb || {}, btn = (k, t, on) => '<button class="sm" data-inb="' + k + '"' + (on ? '' : ' disabled') + '>' + t + '</button>';
+  return '<div style="margin:8px 0 4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px"><div class="mt" style="font-weight:700;color:var(--ink)">📂 這一批的檔案</div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + btn('fFollowX', '📄 跟櫃單 Excel', b.followFile) + btn('fFollowE', '📱 電子跟櫃單', b.followTab) + btn('printOpen', '📄 盤點單 Excel', b.printFile) +
+    btn('countE', '📊 電子盤點單', b.printFile) + btn('fDir', '📂 16.進出貨單', true) + '</div>' +
+    (b.followFile || b.printFile ? '<div class="mt" style="margin-top:4px">Excel 是一年一份，一批一個工作表，最新的一批放最前面</div>' : '') + '</div>';
+}
+/** 跟櫃這一步的內容 */
+function inbFollowEx(c, dn, can) {
+  const b = c.inb || {}, u = ui(c);
+  if (b.kind !== '整櫃') return { html: dn ? '' : '<div class="mt" style="margin-top:4px">散貨不用跟櫃（到貨時自動略過）</div>', hide: !dn };
+  let h = '';
+  if (b.followTab) h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + (b.followFile ? '<button class="sm" data-inb="fFollowX">📄 跟櫃單</button>' : '') +
+    '<button class="sm" data-inb="fFollowE">📱 電子跟櫃單</button>' + (b.labelFile ? '<button class="sm" data-inb="fLabel">🏷 每板標示</button>' : '') + '</div>';
+  if (b.follower) h += '<div class="mt" style="margin-top:4px">跟櫃人 ' + esc(b.follower) + (b.follow ? '・' + esc(b.follow) : '') + '</div>';
+  if ((DATA.me.admin || can) && !dn) {
+    const sel = followSel(c);
+    h += '<div class="mt" style="margin-top:6px">' + (b.followTab ? '要換跟櫃人就重新選，再按一次產生' : '選跟櫃人（可以選好幾位，名單跟盤點人一樣）') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' +
+      (counterList(c) ? counterList(c).map(n => '<button class="sm' + (sel.includes(n) ? ' pri' : '') + '" data-inb="fWho" data-n="' + esc(n) + '">' + (sel.includes(n) ? '✓ ' : '') + esc(n) + '</button>').join('') : '<span class="mt"><span class="spin"></span> 讀在職名單…</span>') + '</div>' +
+      '<div style="margin-top:6px"><button class="pri" data-inb="fMake">' + (u.busy === 'follow' ? '<span class="spin"></span> 產生中…' : '🖨 ' + (b.followTab ? '重新產生跟櫃單' : '產生跟櫃單')) + '</button></div>';
+  }
+  if (u.fWarn && u.fWarn.length) h += '<div class="wn a" style="margin-top:6px"><span>⚠</span><span>「跟櫃產品名稱規則」沒有這幾行，先用來源表的名稱：' + esc(u.fWarn.slice(0, 6).join('、')) + (u.fWarn.length > 6 ? ' 等 ' + u.fWarn.length + ' 行' : '') + '</span></div>';
+  if (b.followTab) h += labelBox(c);
+  return { html: h };
+}
+// ===== 每板標示：補印（每次開一個新工作表，只放要補的） =====
+function labelBox(c) {
+  const u = ui(c);
+  if (!u.lbOpen) return '<div style="margin-top:6px"><button class="sm" data-inb="lbOpen">🏷 每板標示補印</button></div>';
+  const L = u.lb;
+  if (!L) return '<div class="mt" style="margin-top:6px"><span class="spin"></span> 讀這批的品項…</div>';
+  const add = u.lbAdd || {}, tot = Object.values(add).reduce((a, n) => a + n, 0), q = u.lbq || '';
+  const items = L.lines.filter(l => !l.extra).map(l => ({ l: l, code: l.codes + ' ' + (l.box || ''), name: l.name, cn: (l.cn || '') + (l.tw || '') }));
+  const shown = q ? ckFind(items, q) : items;
+  return '<div style="margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:10px"><div style="font-weight:700">🏷 每板標示補印</div>' +
+    '<div class="mt">倉庫最後發現哪一項板子比較多，按 ＋ 選要補幾張，再按「產生補印工作表」：同一份每板標示會多一個新工作表，只放這次要補的，打開直接印。</div>' +
+    (L.sheets.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + L.sheets.map((s, i) => '<button class="sm" data-inb="lbSheet" data-i="' + i + '">📄 ' + esc(s.name) + '</button>').join('') + '</div>' : '') +
+    '<input data-lbq value="' + esc(q) + '" placeholder="🔎 找品名、編號或外箱字" style="width:100%;min-height:36px;margin-top:6px">' +
+    '<div style="max-height:320px;overflow:auto;margin-top:6px">' + shown.map(x => { const l = x.l, n = add[l.r] || 0;
+      return '<div style="display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)"><span style="flex:1;min-width:0">' + esc(l.name) + (l.box ? ' <span class="chip wt" style="margin:0">外箱 ' + esc(l.box) + '</span>' : '') + '<span class="mt">・' + esc(l.pkgs || '') + ' ' + esc(l.pack || '') + '</span></span>' +
+        '<button class="sm" data-inb="lbM" data-r="' + l.r + '" aria-label="少一張">−</button><b style="min-width:24px;text-align:center">' + n + '</b><button class="sm" data-inb="lbP" data-r="' + l.r + '" aria-label="多一張">＋</button></div>'; }).join('') + '</div>' +
+    '<div style="display:flex;gap:6px;margin-top:8px"><button class="pri" data-inb="lbMake"' + (tot ? '' : ' disabled') + '>' + (u.busy === 'lb' ? '<span class="spin"></span>' : '📄 產生補印工作表' + (tot ? '（' + tot + ' 張）' : '')) + '</button><button class="sm" data-inb="lbClose">關掉</button></div></div>';
+}
+async function labelLoad(c) {
+  const u = ui(c);
+  try { const [a, b] = await Promise.all([api('inbFollowLoad', { cid: c.id }), api('inbFollowLabels', { cid: c.id })]); u.lb = { lines: a.follow.lines, sheets: b.labels.sheets || [] }; }
+  catch (e) { toast(e.message, true); u.lbOpen = false; }
+  render();
+}
+/** inbClick 裡跟櫃的按鈕；處理了回傳 true */
+async function inbFollowClick(c, t, a) {
+  const u = ui(c), b = c.inb || {};
+  if (a === 'fDir') { openUrl(DIR_1600); return true; }
+  if (a === 'fFollowX') { if (b.followFile) openUrl(xlsxUrl(b.followFile)); return true; }
+  if (a === 'fFollowE') { openFollow(c); return true; }
+  if (a === 'fLabel') { if (b.labelFile) openUrl('https://docs.google.com/spreadsheets/d/' + encodeURIComponent(b.labelFile) + '/edit'); return true; }
+  if (a === 'fWho') { const n = t.dataset.n, s = followSel(c); u.followers = s.includes(n) ? s.filter(x => x !== n) : s.concat([n]); render(); return true; }
+  if (a === 'fMake') { const s = followSel(c); if (!s.length) { toast('請先選跟櫃人', true); return true; }
+    u.busy = 'follow'; render();
+    const j = await inbCall(c, 'inbFollowMake', { people: s }); u.busy = '';
+    if (j && j.follow) { delete u.followers; u.fWarn = j.follow.warn || []; u.lb = null; if (u.lbOpen) labelLoad(c); haptic('success'); if (j.follow.paper) openUrl(j.follow.paper.url); }
+    render(); return true; }
+  if (a === 'lbOpen') { u.lbOpen = true; u.lb = null; u.lbAdd = {}; render(); labelLoad(c); return true; }
+  if (a === 'lbClose') { u.lbOpen = false; render(); return true; }
+  if (a === 'lbP' || a === 'lbM') { const r = t.dataset.r, add = u.lbAdd || (u.lbAdd = {}); add[r] = Math.max(0, (add[r] || 0) + (a === 'lbP' ? 1 : -1)); if (!add[r]) delete add[r]; render(); return true; }
+  if (a === 'lbSheet') { const s = u.lb && u.lb.sheets[Number(t.dataset.i)]; if (s) openUrl(s.url); return true; }
+  if (a === 'lbMake') { const add = u.lbAdd || {}, L = u.lb; if (!L) return true;
+    const adds = Object.keys(add).map(r => { const l = L.lines.find(x => String(x.r) === r); return l ? { r: l.r, key: folKey(l), n: add[r] } : null; }).filter(Boolean);
+    if (!adds.length) return true;
+    u.busy = 'lb'; render(); busy++;
+    try { const j = await api('inbFollowLabelAdd', { cid: c.id, adds: adds }); u.lbAdd = {}; toast(j.msg || '已產生'); haptic('success'); if (j.label) openUrl(j.label.url); labelLoad(c); }
+    catch (e) { toast(e.message, true); }
+    finally { busy--; u.busy = ''; render(); }
+    return true; }
+  return false;
+}
+document.addEventListener('input', e => { const el = e.target; if (!el.dataset || !('lbq' in el.dataset)) return; const c = C(cur); if (!c) return; ui(c).lbq = el.value;
+  clearTimeout(labelBox.t); labelBox.t = setTimeout(() => { const pos = el.selectionStart; render(); const n = document.querySelector('[data-lbq]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }, 350); });
+
+// ===== 電子跟櫃單：手機一行一張卡片 =====
+let FOL = null;   // { cid, loading, lines, info, tab, url, sent, ai, flt, q, pend, timer, saving, later, ren, mic }
+const folKey = l => String(l.codes || '') + '|' + String(l.tw || '') + '|' + (l.codes || l.tw ? '' : String(l.name || ''));
+async function openFollow(c) {
+  FOL = { cid: c.id, loading: true, lines: [], flt: 'all', q: '', pend: {} }; view = 'fol'; render(); window.scrollTo(0, 0);
+  busy++;
+  try { const j = await api('inbFollowLoad', { cid: c.id }); Object.assign(FOL, j.follow, { loading: false }); }
+  catch (e) { FOL.loading = false; FOL.err = e.message; }
+  finally { busy--; }
+  render();
+}
+const foLine = r => FOL.lines.find(x => String(x.r) === String(r));
+function foSt(l) { if (l.got === '' || l.got === undefined) return 'todo'; if (l.pkgs === '' || l.pkgs === undefined) return 'done'; return Number(l.got) === Number(l.pkgs) ? 'done' : 'diff'; }
+function foStat() { const L = FOL.lines.filter(l => !l.extra); let d = 0, x = 0; L.forEach(l => { const s = foSt(l); if (s !== 'todo') d++; if (s === 'diff') x++; }); return { n: L.length, d: d, x: x }; }
+function foFind(list, q) {
+  const qn = ckNorm(q); if (!qn) return list;
+  const exact = list.filter(l => l.box && ckNorm(l.box) === qn);
+  const hit = ckFind(list.map(l => ({ l: l, code: l.codes + ' ' + (l.box || ''), name: l.name, cn: (l.cn || '') + ' ' + (l.tw || '') })), q).map(x => x.l);
+  return exact.concat(hit.filter(l => !exact.includes(l)));
+}
+function folView() {
+  const c = C(FOL.cid);
+  const back = tg ? '' : '<button class="sm" data-foback style="margin-bottom:10px">← ' + esc(c ? c.code + ' ' + c.port : '進貨') + '</button>';
+  if (FOL.loading) return back + '<p class="empty"><span class="spin"></span> 讀取這批的跟櫃單…</p>';
+  if (FOL.err) return back + '<p class="empty">' + esc(FOL.err) + '</p>';
+  const s = foStat(), pct = s.n ? s.d / s.n : 0, info = FOL.info || {}, R = 30, L = 2 * Math.PI * R;
+  let h = back + '<div class="ckslab"><div><div style="font-size:13px;font-weight:700">' + esc([info['發貨地'], info['貨櫃尺寸'], info['到櫃日期'] ? '到櫃 ' + info['到櫃日期'] : ''].filter(Boolean).join('・')) + '</div><h1>' + esc(FOL.tab) + ' 跟櫃單</h1>' +
+    '<div style="font-size:14px">已點 ' + s.d + '/' + s.n + ' 行' + (s.x ? '・<b>' + s.x + ' 行不一樣</b>' : '') + '</div><div style="font-size:13px">跟櫃人 ' + esc(info['跟櫃人'] || '—') + (FOL.sent ? '・已送出 ' + esc(FOL.sent) : '') + '</div></div>' +
+    '<svg viewBox="0 0 74 74" width="80" height="80" style="flex:none"><circle cx="37" cy="37" r="' + R + '" fill="none" stroke="#fff" stroke-width="8"/><circle cx="37" cy="37" r="' + R + '" fill="none" stroke="' + (s.x ? '#c62828' : '#101418') + '" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + (L * pct) + ' ' + L + '" transform="rotate(-90 37 37)"/><text x="37" y="42" text-anchor="middle" font-size="16" font-weight="800" fill="#101418">' + Math.round(pct * 100) + '%</text></svg></div>';
+  h += '<div class="ckf"><input type="search" data-fos value="' + esc(FOL.q) + '" placeholder="🔎 找品名、編號或外箱字（例如三孔）" aria-label="找品名">' +
+    '<button class="ckph" data-fomic title="講品名或外箱字找那一行" aria-label="用講的找品名">🎤</button>' +
+    [['all', '全部'], ['todo', '還沒點'], ['diff', '不一樣']].map(f => '<button class="sm' + (FOL.flt === f[0] ? ' on' : '') + '" data-foflt="' + f[0] + '">' + f[1] + '</button>').join('') +
+    '<span class="mt" style="margin-left:auto">' + (FOL.saving ? '<span class="spin"></span> 儲存中' : Object.keys(FOL.pend).length ? '等一下就存' : '✓ 已存') + '</span></div>';
+  if (FOL.mic) h += '<div class="cnread">🎤 ' + esc(FOL.mic) + (CNV_REC ? '<div style="margin-top:6px"><button class="pri" data-fomstop>講完了</button></div>' : '') + '</div>';
+  const base = FOL.lines.filter(l => !l.extra && (FOL.flt === 'todo' ? foSt(l) === 'todo' : FOL.flt === 'diff' ? foSt(l) === 'diff' : true));
+  const list = foFind(base, FOL.q);
+  h += '<div class="focards">' + list.map(l => foCard(l)).join('') + '</div>';
+  if (!list.length) h += '<p class="empty">' + (FOL.q ? '找不到像「' + esc(FOL.q) + '」的品名，換幾個字試試' : FOL.flt === 'diff' ? '沒有件數不一樣的' : '全部點完了 👍') + '</p>';
+  const X = FOL.lines.filter(l => l.extra);
+  if (X.length || FOL.addX) h += '<div style="font-weight:700;margin-top:12px">單上沒有的</div>' + X.map(l => foXCard(l)).join('') + (FOL.addX ? foXCard({ r: '', name: '', got: '', memo: '' }) : '');
+  h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button data-foaddx>＋ 單上沒有的</button><button class="pri" data-fosend>' + (FOL.sending ? '<span class="spin"></span>' : FOL.sent ? '再送出一次' : '點完送出') + '</button>' +
+    (FOL.url ? '<a href="' + esc(FOL.url) + '" target="_blank" class="mt" style="margin-left:auto;align-self:center">打開電子跟櫃單試算表 ↗</a>' : '') + '</div>' +
+    '<div class="mt" style="margin-top:6px">每填一格就自動存到「本年度中國進貨跟櫃單」；送出後跟櫃這一步就完成，進貨群組會收到結果。</div>';
+  return h;
+}
+function foCard(l) {
+  const s = foSt(l);
+  const nm = FOL.ren === l.r
+    ? '<div style="display:flex;gap:6px"><input data-forn value="' + esc(FOL.renv !== undefined ? FOL.renv : l.name) + '" style="flex:1;min-height:36px" aria-label="跟櫃名稱"><button class="pri sm" data-fors="' + l.r + '">存</button><button class="sm" data-forc>取消</button></div><div class="mt">存了會寫回「跟櫃產品名稱規則」，紙本跟櫃單也會換成新名稱</div>'
+    : '<div style="font-weight:700;font-size:16px">' + esc(l.order ? l.order + '. ' : '') + esc(l.name) + (l.box ? ' <span class="chip wt" style="margin:0;background:#ffe9a8;color:#5b4300">外箱 ' + esc(l.box) + '</span>' : '') + ' <button class="sm" data-foren="' + l.r + '" aria-label="改名稱" style="min-height:28px;padding:0 8px">✏️</button></div>';
+  return '<div class="focd ' + (s === 'done' ? 'ok' : s === 'diff' ? 'ng' : '') + '" data-forow="' + l.r + '">' + nm +
+    '<div class="mt">應到 <b style="font-size:15px;color:#c62828">' + (l.pkgs === '' ? '（跟上一行同' + esc(l.pack || '箱') + '）' : esc(l.pkgs) + '</b> <b style="font-size:15px">' + esc(l.pack || '')) + '</b>・數量 ' + esc(l.qty || '—') + (l.codes ? '・' + esc(l.codes) : '') + (l.cn ? '・中國名稱 ' + esc(l.cn) : '') + '</div>' +
+    '<div class="focnt"><button data-fom="' + l.r + '" aria-label="減一">−</button><input inputmode="numeric" data-fog="' + l.r + '" value="' + esc(l.got) + '" placeholder="實點件數" aria-label="實點件數"><button data-fop="' + l.r + '" aria-label="加一">＋</button><button class="same" data-fosame="' + l.r + '">✓ 一樣</button></div>' +
+    '<input class="fomemo" data-fomemo="' + l.r + '" value="' + esc(l.memo) + '" placeholder="' + (s === 'diff' ? '件數不一樣，請寫原因（例如少 1 箱）' : '備註（例如箱子破、受潮）') + '" aria-label="備註">' +
+    (l.by ? '<div class="mt">' + esc(l.by) + ' ' + esc(l.at) + '</div>' : '') + '</div>';
+}
+function foXCard(l) {
+  return '<div class="focd ng"><input data-foxn="' + l.r + '" value="' + esc(l.name) + '" placeholder="品名" style="width:100%;min-height:36px" aria-label="單上沒有的品名">' +
+    '<div style="display:flex;gap:6px;margin-top:6px"><input data-foxc="' + l.r + '" inputmode="numeric" value="' + esc(l.got) + '" placeholder="件數" style="width:90px;min-height:36px" aria-label="件數"><input data-foxm="' + l.r + '" value="' + esc(l.memo) + '" placeholder="備註" style="flex:1;min-height:36px" aria-label="備註"></div></div>';
+}
+function foQueue(l) { FOL.pend[l.r] = l; clearTimeout(FOL.timer); FOL.timer = setTimeout(foFlush, 700); }
+async function foFlush() {
+  if (!FOL) return; if (FOL.saving) { FOL.timer = setTimeout(foFlush, 500); return; }
+  const send = Object.values(FOL.pend).map(l => ({ r: l.r, key: folKey(l), got: l.got, memo: l.memo })); if (!send.length) return;
+  const cid = FOL.cid; FOL.pend = {}; FOL.saving = true; foRender(); busy++;
+  try { const j = await api('inbFollowSave', { cid: cid, items: send }); if (j.msg) toast(j.msg, true);
+    if (FOL && FOL.cid === cid) { const keep = Object.keys(FOL.pend); FOL.lines = j.follow.lines.map(x => keep.includes(String(x.r)) ? foLine(x.r) || x : x); } }
+  catch (e) { toast(e.message, true); haptic('error'); send.forEach(x => { const l = foLine(x.r); if (l && !FOL.pend[x.r]) FOL.pend[x.r] = l; }); }
+  finally { busy--; if (FOL) { FOL.saving = false; foRender(); } }
+}
+function foRender() { const a = document.activeElement; if (a && a.matches && a.matches('#app input')) { FOL.later = true; return; } FOL.later = false; render(); }
+document.addEventListener('focusout', () => { if (view === 'fol' && FOL && FOL.later) setTimeout(() => { if (FOL && FOL.later) foRender(); }, 50); });
+async function foExtra(el) {
+  const r = el.dataset.foxn ?? el.dataset.foxc ?? el.dataset.foxm, card = el.closest('.focd');
+  const v = k => { const x = card.querySelector('[data-' + k + ']'); return x ? x.value.trim() : ''; };
+  const name = v('foxn'), got = v('foxc'), memo = v('foxm');
+  if (!r && !name && !got) return;
+  if (got && isNaN(Number(got))) { toast('件數要填數字', true); return; }
+  busy++; try { const j = await api('inbFollowExtra', { cid: FOL.cid, r: r || '', name: name, got: got, memo: memo }); FOL.lines = j.follow.lines; if (!r) FOL.addX = false; foRender(); }
+  catch (e) { toast(e.message, true); } finally { busy--; }
+}
+function folClick(t) {
+  const d = t.dataset;
+  if ('foback' in d) { if (CNV_REC) CNV_REC.stop(); view = 'eq'; render(); return true; }
+  if (d.foflt) { FOL.flt = d.foflt; render(); return true; }
+  if (d.fop || d.fom) { const l = foLine(d.fop || d.fom); if (!l) return true; const n = Math.max(0, (Number(l.got) || 0) + (d.fop ? 1 : -1)); l.got = String(n); foQueue(l); render(); return true; }
+  if (d.fosame) { const l = foLine(d.fosame); if (!l) return true; if (l.pkgs === '') { toast('這一行跟上一行同一件，點上一行就好；也可以自己填 0'); return true; } l.got = String(l.pkgs); foQueue(l); haptic('success'); render(); return true; }
+  if (d.foren) { FOL.ren = Number(d.foren); FOL.renv = undefined; render(); const i = document.querySelector('[data-forn]'); if (i) i.focus(); return true; }
+  if ('forc' in d) { FOL.ren = null; render(); return true; }
+  if (d.fors) { const l = foLine(d.fors), i = document.querySelector('[data-forn]'), name = i ? i.value.trim() : ''; if (!l || !name) { toast('名稱不能空白', true); return true; }
+    busy++; api('inbFollowRename', { cid: FOL.cid, r: l.r, key: folKey(l), name: name }).then(j => { FOL.ren = null; if (j.follow) FOL.lines = j.follow.lines; render(); toast(j.msg || '已改名稱'); haptic('success'); })
+      .catch(e => toast(e.message, true)).finally(() => { busy--; }); return true; }
+  if ('foaddx' in d) { FOL.addX = true; render(); return true; }
+  if ('fomic' in d) { foMic(); return true; }
+  if ('fomstop' in d) { if (CNV_REC) CNV_REC.stop(); return true; }
+  if ('fosend' in d) { foSend(false); return true; }
+  return false;
+}
+async function foSend(force) {
+  if (Object.keys(FOL.pend).length) { clearTimeout(FOL.timer); await foFlush(); }
+  FOL.sending = true; render(); busy++;
+  try { const j = await api('inbFollowSend', { cid: FOL.cid, force: force ? 1 : 0 });
+    if (j.need) { FOL.sending = false; render(); if (confirm('還有 ' + j.need + ' 行沒點，確定要送出嗎？')) return foSend(true); return; }
+    const c = C(FOL.cid); if (c && j.container) Object.assign(c, j.container);
+    FOL.sending = false; boom('跟櫃單已送出'); toast(j.msg || '已送出'); view = 'eq'; render(); }
+  catch (e) { FOL.sending = false; render(); toast(e.message, true); }
+  finally { busy--; }
+}
+function foMic() {
+  if (CNV_REC) CNV_REC.stop();
+  FOL.mic = '在聽，講品名或外箱字（例如「三孔」）…'; render();
+  cnvHear(text => { const q = String(text).replace(/[。，,.\s]+$/g, '').trim(); FOL.mic = ''; FOL.q = q; render(); const el = document.querySelector('.focd'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+    msg => { FOL.mic = ''; render(); toast(msg, true); }, !!FOL.ai);
+}
+function folChange(el) {
+  const d = el.dataset;
+  if ('fos' in d) return true;
+  if (d.fog !== undefined || d.fomemo !== undefined) { const l = foLine(d.fog ?? d.fomemo); if (!l) return true; if (d.fog !== undefined) { const v = el.value.trim(); if (v !== '' && isNaN(Number(v))) { toast('實點件數要填數字', true); return true; } l.got = v; } else l.memo = el.value.trim(); foQueue(l); foRender(); return true; }
+  if (d.foxn !== undefined || d.foxc !== undefined || d.foxm !== undefined) { foExtra(el); return true; }
+  if (d.forn !== undefined) { FOL.renv = el.value; return true; }
+  return false;
+}
+document.addEventListener('input', e => {
+  if (view !== 'fol' || !FOL || !e.target.dataset) return;
+  const d = e.target.dataset;
+  if ('fos' in d) { FOL.q = e.target.value; clearTimeout(folView.t); folView.t = setTimeout(() => { const el = document.querySelector('[data-fos]'), pos = el ? el.selectionStart : 0; render(); const n = document.querySelector('[data-fos]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }, 300); return; }
+  if (d.fog !== undefined) { const l = foLine(d.fog); if (l) { l.got = e.target.value.trim(); const card = e.target.closest('.focd'), s = foSt(l); if (card) card.className = 'focd ' + (s === 'done' ? 'ok' : s === 'diff' ? 'ng' : ''); } }
+});
+
 // ===== 電子盤點單（I07）：電腦平板是表格、手機變卡片，填的數字存回「本年度進貨盤點單」這批的分頁 =====
 let CNT = null;   // { cid, loading, items, can, tab, url, info, boxes, ai, flt, q, pend:{}, timer, saving, later, read }
 async function openCount(c) {
@@ -1765,7 +1984,7 @@ async function cnvRecord(done, fail) {
     const len = buf.reduce((a, b) => a + b.length, 0); if (len < rate * 0.4) { fail('錄太短了，按 🎤 再講一次'); return; }
     if (CNT && CNT.read) { CNT.read.listen = false; CNT.read.busy = true; render(); }
     const all = new Float32Array(len); let o = 0; buf.forEach(b => { all.set(b, o); o += b.length; });
-    try { const j = await api('inbPrintCountVoice', { cid: CNT.cid, data: cnvWav(all, rate) }); if (j.text) done(j.text); else fail(j.msg || '聽不清楚，按 🎤 再講一次'); }
+    try { const fo = view === 'fol' && FOL, j = await api(fo ? 'inbFollowVoice' : 'inbPrintCountVoice', { cid: fo ? FOL.cid : CNT.cid, data: cnvWav(all, rate) }); if (j.text) done(j.text); else fail(j.msg || '聽不清楚，按 🎤 再講一次'); }
     catch (e) { fail(e.message); } };
   CNV_REC = { stop: stop, ai: true };
   if (CNT && CNT.read) { CNT.read.ai = true; render(); }
