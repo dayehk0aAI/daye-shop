@@ -177,7 +177,7 @@ const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
 // 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
-const PAGE_VER = '2026-12-24c';
+const PAGE_VER = '2026-12-25a';
 try {
   if (!sessionStorage.getItem('pageVerCheck')) {
     sessionStorage.setItem('pageVerCheck', '1');
@@ -470,6 +470,7 @@ function inbEx(c, r, x, dn, can) {
   if (r.id === 'I08') { const k = String(b.check || '').split('/').map(Number), dn8 = k[0] || 0, n8 = k[1] || 0, ng8 = k[2] || 0;
     return { html: '<div style="display:flex;gap:10px;align-items:center;margin-top:6px">' + (n8 ? miniRing(dn8, n8, 34) : '') + '<button class="sm" data-inb="check">🔍 打開驗貨表' + (n8 ? '（' + dn8 + '/' + n8 + (ng8 ? '・不合格 ' + ng8 : '') + '）' : '') + '</button></div>' }; }
   if (r.id === 'I10') return inbFollowEx(c, dn, can);
+  if (r.id === 'I09') return erpBox(c, dn, can);
   if (r.id === 'I07') {
     let h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="sm" data-inb="count">📊 打開點數表' + (b.countTab ? '（' + esc(b.countTab) + '）' : '') + '</button>' +
       (b.printFile ? '<button class="sm" data-inb="printOpen">📄 盤點單</button><button class="sm" data-inb="countE">📋 電子盤點單</button>' : '') + '</div>';
@@ -549,10 +550,65 @@ async function inbCall(c, action, payload, okMsg) {
   catch (e) { toast(e.message, true); haptic('error'); return null; }
   finally { busy--; }
 }
+// ===== 入庫和 ERP（I09）：比對 ERP 進貨單 =====
+const fmtN = v => typeof v === 'number' ? v.toLocaleString('en-US') : String(v == null ? '' : v);
+function erpBox(c, dn, can) {
+  const b = c.inb || {}, u = ui(c), e0 = b.erp || {}, d = e0.at ? e0 : null, req = !!e0.require;
+  const mayPass = !!(d && (d.passBy || []).some(isMe));
+  const canRun = (can || DATA.me.admin || mayPass) && !dn;
+  let h = '';
+  if (u.erpBusy) h += '<div class="wn a" style="margin-top:6px"><span class="spin"></span><span>請跑 ERP 的電腦抓這批的進貨單…' + (u.erpWait ? '（已等 ' + u.erpWait + ' 秒）' : '') + '</span></div>';
+  else if (canRun) h += '<div class="mt" style="margin-top:4px">ERP 進貨單都 key 好再按比對</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="pri" data-inb="erp">' + (d ? '🔄 重新比對' : '🔍 比對 ERP') + '</button></div>';
+  if (!d) return { html: h + (dn || !req ? '' : '<div class="mt" style="margin-top:4px">比對沒問題才能按完成</div>'), hide: req && !dn };
+  const open = (d.items || []).filter(x => !(d.passed || {})[x.key]);
+  const tone = d.stale ? 'a' : open.length ? 'r' : '';
+  h += '<div class="wn ' + tone + '" style="margin-top:8px' + (tone ? '' : ';background:var(--okbg,#e4f3e8);color:var(--ok,#1b7f3b)') + '"><span>' + (d.stale ? '⚠' : open.length ? '⛔' : '✅') + '</span><span>' +
+    (d.stale ? '電腦沒回應，用的是 ' + esc(d.dataAt) + ' 的舊資料，電腦開了再按一次比對' + (req ? '才能完成' : '')
+      : open.length ? '有 ' + open.length + ' 項跟來源表不一樣，' + (req ? '這批先暫停，' : '') + '已通知。改好 ERP 或來源表後再按「重新比對」'
+      : (d.items || []).length ? '不一樣的都放行了，可以按完成' : 'ERP 跟來源表一樣，可以按完成') +
+    '<br><span style="font-size:12px;opacity:.85">' + esc(d.at) + ' 比對・來源表 ' + esc(d.tab) + '・要改 ' + open.length + '・一樣 ' + ((d.n || {}).same || 0) + '</span></span></div>';
+  (d.items || []).forEach(x => {
+    const ps = (d.passed || {})[x.key];
+    h += '<div style="border:1px solid var(--line);border-left:5px solid ' + (ps ? 'var(--mut)' : 'var(--bad)') + ';border-radius:8px;padding:7px 10px;margin-top:6px">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>' + esc(x.code) + '</b> ' + esc(x.name) + '</span><span class="chip ' + (ps ? '' : 'rd') + '" style="margin:0">' + esc(ps ? '已放行' : x.k) + '</span></div>' +
+      '<div class="mt" style="margin-top:2px">來源表 <b style="color:var(--ink)">' + esc(fmtN(x.sq)) + '</b>' + (x.sob ? ' ' + esc(x.sob) : '') + '　ERP <b style="color:' + (ps ? 'var(--ink)' : 'var(--bad)') + '">' + esc(fmtN(x.eq)) + (x.unit && x.k === '單位不同' ? ' ' + esc(x.unit) : '') + '</b>' + (x.eob ? ' ' + esc(x.eob) : '') + '</div>' +
+      (x.hint ? '<div style="font-size:13px;margin-top:2px">' + esc(x.hint) + '</div>' : '') +
+      (ps ? '<div class="mt">✔ ' + esc(ps) + (mayPass && !dn ? ' <button class="sm" data-inb="erpUnpass" data-key="' + esc(x.key) + '">取消放行</button>' : '') + '</div>'
+        : mayPass && !dn && !d.stale ? '<div style="margin-top:4px"><button class="sm" data-inb="erpPass" data-key="' + esc(x.key) + '">這項沒問題</button> <span class="mt">只有妳看得到</span></div>' : '') +
+      '</div>';
+  });
+  const more = [];
+  if ((d.bills || []).length) more.push('ERP 進貨單：' + d.bills.map(x => esc(x.no + ' ' + x.vendor + '（' + x.n + ' 行）')).join('、'));
+  if ((d.samples || []).length) more.push('樣品（用品名對，不擋）：' + d.samples.map(s => esc(s.name + ' 來源 ' + fmtN(s.s) + ' / ERP ' + (s.e == null ? '沒有' : fmtN(s.e)))).join('、'));
+  if ((d.nocode || []).length) more.push('來源表沒有編號 ' + d.nocode.length + ' 行（數量 ' + d.nocode.map(n => esc(fmtN(n.qty))).join('、') + '），補上編號才比得到');
+  if (more.length) h += '<details style="margin-top:6px"><summary class="mt">更多</summary><div class="mt">' + more.join('<br>') + '</div></details>';
+  return { html: h, hide: req && !d.ok && !dn };
+}
+async function erpClick(c, t, a) {
+  const u = ui(c);
+  if (a === 'erpPass' || a === 'erpUnpass') { await inbCall(c, a === 'erpPass' ? 'inbErpPass' : 'inbErpUnpass', { key: t.dataset.key }); return; }
+  if (a !== 'erp' || u.erpBusy) return;
+  u.erpBusy = true; u.erpWait = 0; render(); busy++;
+  try {
+    const s = await api('inbErpStart', { cid: c.id }), t0 = Date.now();
+    for (;;) {
+      await new Promise(r => setTimeout(r, 5000));
+      u.erpWait = Math.round((Date.now() - t0) / 1000); render();
+      const j = await api('inbErpPoll', { cid: c.id, req: s.req });
+      if (j.waiting) { if (u.erpWait > (s.wait || 120) + 60) throw new Error('等太久了，請再按一次'); continue; }
+      if (j.container) Object.assign(c, j.container);
+      if (j.msg) toast(j.msg);
+      haptic(c.inb && c.inb.erp && c.inb.erp.ok ? 'success' : 'warning');
+      break;
+    }
+  } catch (e) { toast(e.message, true); haptic('error'); }
+  finally { busy--; u.erpBusy = false; u.erpWait = 0; render(); }
+}
 async function inbClick(c, t) {
   const u = ui(c), a = t.dataset.inb; keepInputs(c);
   if (await inbFollowClick(c, t, a)) return;
   if (a === 'edit') { u.edit = !u.edit; render(); return; }
+  if (a.indexOf('erp') === 0) { erpClick(c, t, a); return; }
   if (a === 'tabs') { u.busy = 'tabs'; render(); busy++; try { const j = await api('inbTabs', { cid: c.id }); u.tabs = j.tabs; } catch (e) { toast(e.message, true); } finally { busy--; u.busy = ''; render(); } return; }
   if (a === 'pick') { const tb = u.tabs[Number(t.dataset.i)]; u.tab = tb.tab; u.file = tb.file; u.busy = 'sum'; render(); busy++;
     try { const j = await api('inbSummary', { cid: c.id, file: tb.file, tab: tb.tab, kind: u.kind || (c.inb && c.inb.kind) }); u.summary = j.summary; u.origin = j.origin; } catch (e) { toast(e.message, true); } finally { busy--; u.busy = ''; render(); } return; }
