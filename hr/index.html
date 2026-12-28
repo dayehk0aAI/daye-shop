@@ -653,6 +653,7 @@
       if (!lf.sh || !lf.sm) return '請選出發時間';
       if (!lf.home && (!lf.bh || !lf.bm)) return '請選預計返回時間';
       if (!lf.home && mins(lf.bh + ':' + lf.bm) <= mins(lf.sh + ':' + lf.sm)) return '預計返回要比出發晚';
+      if (lf.ot && I.othours && (!lf.oh || !lf.om)) return '請選預計加班到幾點';
       if (!String(lf.place || '').trim()) return '請填地點';
       if (!String(lf.reason || '').trim()) return '請填事由';
       if (!String(lf.vehicle === '其他' ? lf.vother : lf.vehicle || '').trim()) return '請選交通工具';
@@ -722,6 +723,13 @@
       wrap.appendChild(field('預計幾點回到公司', [
         lf.home ? null : h('div', { class: 'grid2' }, sel('幾點', hrs, lf.bh, function (v) { lf.bh = v; upd(); }), sel('幾分', mm, lf.bm, function (v) { lf.bm = v; upd(); })),
         h('label', { class: 'row muted' }, h('input', { type: 'checkbox', class: 'cb', checked: lf.home || null, onchange: function (e) { lf.home = e.target.checked; rer(); } }), '辦完直接下班，不回公司')]));
+      if (I.othours && I.othours.length) {
+        var oth = I.othours.map(function (x) { return { v: x, t: x + ' 點' }; });
+        wrap.appendChild(field('會不會加班（超過下班時間）', [
+          h('label', { class: 'row muted' }, h('input', { type: 'checkbox', class: 'cb', checked: lf.ot || null, onchange: function (e) { lf.ot = e.target.checked; rer(); } }), '會超過下班時間，要申請加班'),
+          lf.ot ? h('div', { class: 'grid2' }, sel('預計加班到幾點', oth, lf.oh, function (v) { lf.oh = v; upd(); }), sel('幾分', mm, lf.om, function (v) { lf.om = v; upd(); })) : null],
+          lf.ot ? '主管核准這筆外出，就是核准這段加班；加班時數從你的加班起算時間開始算。' : '超過正常工時要先申請加班，主管核准後才能延長（公務外出規定第 4 條）。'));
+      }
       wrap.appendChild(field('地點', h('input', { 'aria-label': '地點', placeholder: '例：彰化銀行溪州分行、○○公司', maxlength: '100', value: lf.place || '', oninput: function (e) { lf.place = e.target.value; upd(); } })));
       wrap.appendChild(field('事由', h('input', { 'aria-label': '事由', placeholder: '例：送貨、跑銀行、拜訪客戶', maxlength: '200', value: lf.reason || '', oninput: function (e) { lf.reason = e.target.value; upd(); } })));
       wrap.appendChild(field('交通工具', [chipBtns(I.vehicles.concat(['其他']), lf.vehicle, function (v) { lf.vehicle = v; rer(); }),
@@ -756,7 +764,7 @@
     var I = lvInfo, p = { kind: lvk, date: slash(lf.date) };
     if (I.flow === 'gen' || I.flow === 'cal' || I.flow === 'slot') { p.start = lf.start; p.end = lf.end; p.type = lf.type || ''; p.reason = String(lf.reason || '').trim(); p.proof = lf.proof || ''; p.year = lf.year || ''; }
     if (I.flow === 'punch') { p.ptype = lf.ptype; p.ptime = lf.ph + ':' + lf.pm; p.reason = String(lf.reason || '').trim(); }
-    if (I.flow === 'out') { p.ostart = lf.sh + ':' + lf.sm; p.oback = lf.home ? I.home : lf.bh + ':' + lf.bm; p.place = lf.place; p.reason = lf.reason; p.vehicle = lf.vehicle === '其他' ? lf.vother : lf.vehicle; }
+    if (I.flow === 'out') { p.ostart = lf.sh + ':' + lf.sm; p.oback = lf.home ? I.home : lf.bh + ':' + lf.bm; p.place = lf.place; p.reason = lf.reason; p.vehicle = lf.vehicle === '其他' ? lf.vother : lf.vehicle; p.otend = lf.ot && I.othours ? lf.oh + ':' + lf.om : ''; }
     var btn = document.querySelector('.bar .btn'); if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
     call('wp_lvsend', p).then(function (v) {
       if (!v.ok) {
@@ -1395,7 +1403,7 @@
     d: { ok: true, k: 'd', label: '喪假', icon: '🕯️', flow: 'gen', note: '請先和主管說一聲。', presets: demoPre, custom: false, starts: [], ends: [], lunch: ['12:00', '13:00'], reasons: ['父母、養父母、繼父母、配偶（8 天）', '祖父母、子女、配偶之父母（6 天）', '曾祖父母、兄弟姊妹、配偶之祖父母（3 天）'], reasonAsk: '請選您和往生者的關係', open: '',
       types: [{ type: '喪假', min: '2026/12/13', max: '2027/12/20', proof: true, noProof: [], quick: [], hint: '喪假最早可以補請到 12/13', proofHint: '訃聞、死亡證明書或除戶謄本' }] },
     p: { ok: true, k: 'p', label: '補卡', icon: '🕐', flow: 'punch', min: '2026/12/1', max: '2026/12/20', types: ['上班', '中午下班', '中午上班', '下班', '加班上班', '加班下班'], reasons: ['忘記打卡', '卡機故障', '外出公務'], hours: ['06', '07', '08', '09', '10', '17', '18', '19'], mins: ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'] },
-    w: { ok: true, k: 'w', label: '公務外出', icon: '🚗', flow: 'out', min: '2026/12/17', max: '2027/2/18', vehicles: ['公司車', '自己的機車', '自己的汽車', '大眾運輸', '同事載'], hours: ['08', '09', '10', '11', '13', '14', '15', '16', '17'], mins: ['00', '15', '30', '45'], home: '直接下班', past: 3 }
+    w: { ok: true, k: 'w', label: '公務外出', icon: '🚗', flow: 'out', min: '2026/12/17', max: '2027/2/18', vehicles: ['公司車', '自己的機車', '自己的汽車', '大眾運輸', '同事載'], hours: ['08', '09', '10', '11', '13', '14', '15', '16', '17'], mins: ['00', '15', '30', '45'], home: '直接下班', past: 3, othours: ['17', '18', '19', '20', '21', '22'] }
   };
   var demoRec = { ok: true, days: 60, partial: '', items: [
     { k: 'g', icon: '📝', title: '病假　12/18（五） 08:00–17:00', lines: ['8 小時　看醫生'], status: '⏳ 等主管審核', tone: 'wait', id: 'a1b2c3d4', canWd: true, proof: true },
