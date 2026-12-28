@@ -155,7 +155,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1 id="ttl">出貨面板</h1><div style="display:flex;gap:8px;align-items:center"><span id="who" class="mt"></span><button class="sm" id="desk" hidden>💻 電腦版</button><button class="sm" id="reload" aria-label="重新整理">↻</button></div></div>
+  <div class="top"><h1 id="ttl">出貨面板</h1><div style="display:flex;gap:8px;align-items:center"><span id="who" class="mt"></span><button class="sm" id="wkme" hidden>🙋 我的工作</button><button class="sm" id="desk" hidden>💻 電腦版</button><button class="sm" id="reload" aria-label="重新整理">↻</button></div></div>
   <div id="seg" class="seg" hidden><button data-panel="out">出貨面板</button><button data-panel="in">進貨面板</button><button data-panel="tw">台灣進貨</button></div>
   <main id="app"><p class="empty"><span class="spin"></span> 載入中…</p></main>
 </div>
@@ -177,7 +177,7 @@ const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
 // 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
-const PAGE_VER = '2026-12-28a';
+const PAGE_VER = '2026-12-28wk';
 try {
   if (!sessionStorage.getItem('pageVerCheck')) {
     sessionStorage.setItem('pageVerCheck', '1');
@@ -221,12 +221,13 @@ const haptic = t => { try { tg && tg.HapticFeedback.notificationOccurred(t || 's
 // ===== API =====
 async function api(action, payload) {
   const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(Object.assign({ action, initData: tg ? tg.initData : '', token: tg ? '' : deskToken }, payload || {})) });
+    body: JSON.stringify(Object.assign({ action, initData: tg ? tg.initData : '', token: tg ? '' : deskToken }, DEV ? { device: devToken, sess: WKD.sess ? WKD.sess.id : '' } : {}, payload || {})) });
   const j = await res.json();
   if (!j.ok) throw new Error(j.error || '發生錯誤');
   return j;
 }
 async function load(silent) {
+  if (DEV) return devStart(silent);
   if (!tg && !deskToken) { $('#app').innerHTML = '<div class="empty"><p style="font-size:18px;font-weight:700;color:var(--ink)">💻 電腦版登入</p><p>在 Telegram 私訊出貨 bot 輸入 <b>/desktop</b>，<br>bot 會傳你個人的連結，在這台電腦點開就好。</p><p class="mt">之後在 Chrome／Edge 網址列右邊按「安裝」，就會變成桌面程式。</p></div>'; return; }
   try {
     if (!silent) $('#app').innerHTML = '<p class="empty"><span class="spin"></span> 載入中…</p>';
@@ -236,7 +237,7 @@ async function load(silent) {
     $('#who').textContent = (j.me.alias || j.me.name) + (j.me.role ? '・' + j.me.role : '') + (j.me.admin ? '（主管）' : '');
     if (!silent && tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param && !cur) {
       const sp = tg.initDataUnsafe.start_param;
-      const hit = DATA.containers.find(c => c.id === sp); if (hit) { cur = sp; cat = hit.type; panel = isIn(hit) ? 'in' : 'out'; view = 'eq'; }
+      if (sp === 'wk') setTimeout(wkOpen, 0); const hit = DATA.containers.find(c => c.id === sp); if (hit) { cur = sp; cat = hit.type; panel = isIn(hit) ? 'in' : 'out'; view = 'eq'; }
     }
     render();
   } catch (e) {
@@ -475,6 +476,7 @@ function inbEx(c, r, x, dn, can) {
     let h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="sm" data-inb="count">📊 打開點數表' + (b.countTab ? '（' + esc(b.countTab) + '）' : '') + '</button>' +
       (b.printFile ? '<button class="sm" data-inb="printOpen">📄 盤點單</button><button class="sm" data-inb="countE">📋 電子盤點單</button>' : '') + '</div>';
     if (b.counter) h += '<div class="mt" style="margin-top:4px">盤點人 ' + esc(b.counter) + '</div>';
+    h += wkStatus(c);
     if (DATA.me.admin) {
       const sel = counterSel(c);
       h += '<div class="mt" style="margin-top:6px">' + (b.printFile ? '要換盤點人就重新選，再按一次產生' : '選盤點人（可以選好幾位）') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' +
@@ -667,12 +669,14 @@ function det() {
     '<div class="tabs">' + (isIn(c) ? '<button class="tb' + (tab === 'decl' ? ' on' : '') + '" data-tab="decl">前置報關</button>' : '') + '<button class="tb' + (tab === 'pre' ? ' on' : '') + '" data-tab="pre">' + (isIn(c) ? '到貨前 ' : '前置 ') + P.join('/') + '</button>' + (isIn(c) ? '' : '<button class="tb' + (tab === 'prod' ? ' on' : '') + '" data-tab="prod">生產 ' + Q.join('/') + '</button>') + '<button class="tb' + (tab === 'post' ? ' on' : '') + '" data-tab="post">' + (isIn(c) ? '到貨後 ' : '後置 ') + R.join('/') + '</button>' + (isIn(c) ? '<button class="tb' + (tab === 'cost' ? ' on' : '') + '" data-tab="cost">計算成本</button>' : '') + '</div>' + body;
 }
 function render() {
+  if (DEV) { if (view === 'cnt' && CNT) { $('#app').innerHTML = devBar() + cntView(); try { phLazy(); } catch (e) {} } else devRender(); return; }
   if (!DATA) return;
+  { const wb = $('#wkme'); if (wb) wb.hidden = false; }
   const y = window.scrollY, ip = inPanel(), tp = twPanel(), nm = tp ? '台灣進貨' : ip ? '進貨面板' : '出貨面板';
   $('#seg').hidden = !hasIn();
   $('#seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.panel === (tp ? 'tw' : ip ? 'in' : 'out')));
   $('#ttl').textContent = nm; document.title = nm;
-  $('#app').innerHTML = view === 'decl' ? declView() : view === 'chk' ? chkView() : view === 'cnt' ? cntView() : view === 'fol' && FOL ? folView() : tp && view === 'home' ? twHome() : view === 'eq' ? det() : view === 'cat' ? ov() : home();
+  $('#app').innerHTML = view === 'wk' ? wkView() : view === 'decl' ? declView() : view === 'chk' ? chkView() : view === 'cnt' ? cntView() : view === 'fol' && FOL ? folView() : tp && view === 'home' ? twHome() : view === 'eq' ? det() : view === 'cat' ? ov() : home();
   if (tg) view === 'home' ? tg.BackButton.hide() : tg.BackButton.show();
   tick(); phLazy(); window.scrollTo(0, y);
 }
@@ -681,6 +685,158 @@ function tick() {
 }
 setInterval(tick, 1000);
 setInterval(() => { if (!document.hidden && !busy && view !== 'chk' && view !== 'cnt' && view !== 'fol' && !document.activeElement.matches('input,select') && !Object.values(inbUI).some(u => Object.keys(u).length)) load(true); }, 60000);
+
+// ===== 個人工作（I11）：🙋 我的工作、開始碼、公司平板 =====
+// 公司平板：網址帶 ?d=設備連結 就記在這台（localStorage ship-device），之後打開就是平板模式，不用任何人的帳號
+let devToken = '';
+try {
+  const u = new URL(location.href), d = u.searchParams.get('d');
+  if (d) { localStorage.setItem('ship-device', d); u.searchParams.delete('d'); history.replaceState(null, '', u.pathname + (u.search || '')); }
+  devToken = tg ? '' : (localStorage.getItem('ship-device') || '');
+} catch (e) {}
+const DEV = !!devToken;
+let WKD = { list: null, sess: null, pick: '', code: '', err: '', busy: false };   // 平板
+try { WKD.sess = JSON.parse(localStorage.getItem('ship-device-sess') || 'null'); } catch (e) {}
+let WKM = null, WKB = {}, WKV = null;   // 我的工作、主管看批次、平板管理
+const wkSaveSess = () => { try { if (WKD.sess) localStorage.setItem('ship-device-sess', JSON.stringify(WKD.sess)); else localStorage.removeItem('ship-device-sess'); } catch (e) {} };
+const wkTag = s => { const m = { '進行中': ['#ff7a1a', '#10223a'], '完成': ['#10223a', '#fff'], '離開': ['#c5d3df', '#10223a'] }[s] || ['#e8eef3', '#10223a'];
+  return '<span style="background:' + m[0] + ';color:' + m[1] + ';font-weight:700;padding:2px 9px;border-radius:12px;font-size:12px;white-space:nowrap">' + esc(s || '未開始') + '</span>'; };
+
+// ----- 🙋 我的工作（每個人自己的） -----
+async function wkOpen() {
+  view = 'wk'; WKM = WKM || { loading: true, jobs: [] }; render(); window.scrollTo(0, 0);
+  try { const j = await api('wkMine'); WKM = j.wk; if (WKM.admin && !WKV) wkDevLoad(); }
+  catch (e) { WKM = { err: e.message, jobs: [] }; }
+  if (view === 'wk') render();
+}
+function wkView() {
+  const back = tg ? '' : '<button class="sm" data-wkhome style="margin-bottom:10px">← 面板</button>';
+  if (!WKM || WKM.loading) return back + '<p class="empty"><span class="spin"></span> 讀取我的工作…</p>';
+  if (WKM.err) return back + '<p class="empty">' + esc(WKM.err) + '</p>';
+  let h = back + '<h2 style="margin:0 0 4px">' + esc(WKM.me) + '，今天的工作</h2><div class="mt" style="margin-bottom:10px">共 ' + WKM.jobs.length + ' 件</div>';
+  if (!WKM.jobs.length) h += '<p class="empty">目前沒有派給你的工作</p>';
+  WKM.jobs.forEach(j => {
+    h += '<div class="card" style="margin-bottom:10px;padding:14px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:17px">盤點　' + esc(j.batch) + '</b>' + wkTag(j.state) + '</div>' +
+      '<div class="mt" style="margin:4px 0 8px">' + esc(j.job) + (j.with.length ? '・和 ' + esc(j.with.join('、')) + ' 一起' : '') + (j.start ? '・' + esc(j.start) + ' 開始' : '') + (j.dev ? '・' + esc(j.dev) : '') + '</div>';
+    if (j.code) h += '<div style="background:#fff3e8;border-radius:10px;padding:10px;text-align:center"><div>到公司平板上輸入這組開始碼</div><div style="font-size:40px;font-weight:900;letter-spacing:10px">' + esc(j.code) + '</div><div class="mt">10 分鐘內有效，用過就失效</div></div>';
+    else if (j.state !== '進行中') h += '<button class="pri" style="width:100%;min-height:48px;font-size:17px" data-wkstart="' + esc(j.cid) + '">開始</button>';
+    else h += '<div class="mt">✓ 已經在 ' + esc(j.dev) + ' 用你的名字盤點中</div>';
+    h += '</div>';
+  });
+  h += '<p class="mt">按「開始」就是確認是你本人，再給你一組開始碼。跟別人一起盤，每個人都要按自己的。盤點在公司平板上做，手機不用填。</p>';
+  if (WKM.admin) h += wkDevAdmin();
+  return h;
+}
+// 主管：公司平板登記／停用
+async function wkDevLoad() { try { WKV = (await api('wkDevices')).devices; } catch (e) { WKV = []; toast(e.message, true); } if (view === 'wk') render(); }
+function wkDevAdmin() {
+  let h = '<h3 style="margin:18px 0 6px">公司平板（只有主管看得到）</h3>';
+  (WKV || []).forEach(d => { h += '<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#dde6ee)"><b style="flex:1">' + esc(d.name) + '</b><span class="mt">' + esc(d.state) + '・' + esc(d.by) + ' ' + esc(d.at) + '</span>' +
+    (d.state !== '停用' ? '<button class="sm" data-wkdevstop="' + esc(d.id) + '">停用</button>' : '') + '</div>'; });
+  h += '<div style="display:flex;gap:6px;margin-top:8px"><input id="wkdevname" placeholder="平板名稱，例如 倉庫平板 1" style="flex:1"><button class="sm pri" data-wkdevmake>產生平板連結</button></div>';
+  if (WKV && WKV.link) h += '<div class="card" style="margin-top:8px;padding:10px;word-break:break-all"><div class="mt">在這台平板的 Chrome 打開這個連結，再「加到主畫面」。連結只給平板用，不要傳給別人。</div><code>' + esc(WKV.link) + '</code><div><button class="sm" data-wkcopy>複製連結</button></div></div>';
+  return h;
+}
+// 主管：在進貨面板盤點單那一格看誰做到哪裡
+function wkStatus(c) {
+  if (!DATA.me.admin || !(c.inb || {}).printFile) return '';
+  const s = WKB[c.id];
+  if (!s) { WKB[c.id] = { loading: true }; api('wkBatch', { cid: c.id }).then(j => { WKB[c.id] = j.wkb; render(); }).catch(e => { WKB[c.id] = { err: e.message }; }); return '<div class="mt" style="margin-top:6px">讀取盤點進度…</div>'; }
+  if (s.loading) return '<div class="mt" style="margin-top:6px">讀取盤點進度…</div>';
+  if (s.err) return '<div class="mt" style="margin-top:6px">' + esc(s.err) + '</div>';
+  return '<div style="margin-top:8px"><div class="mt">盤點進度' + (s.done ? '・全部盤完 ' + esc(s.done) : '') + '</div>' +
+    s.people.map(p => '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:14px"><b style="min-width:4.5em">' + esc(p.name) + '</b>' + wkTag(p.state) +
+      '<span class="mt">' + (p.start ? esc(p.start) + ' 開始' : '') + (p.end ? '・' + esc(p.end) + (p.state === '完成' ? ' 完成' : ' 離開') : '') + (p.dev ? '・' + esc(p.dev) : '') + '</span></div>').join('') + '</div>';
+}
+
+// ----- 公司平板模式 -----
+async function devStart(silent) {
+  $('#ttl').textContent = '公司平板'; document.title = '公司平板'; $('#seg').hidden = true;
+  if (!DATA) DATA = { containers: [], me: { name: '', admin: false }, people: [], rules: [] };
+  if (silent && (view === 'cnt' || WKD.sess)) return;
+  try {
+    if (WKD.sess) { const j = await api('wkDevState', {}); WKD.sess = j.sess ? Object.assign({ id: WKD.sess.id }, j.sess) : null; wkSaveSess(); }
+    const j = await api('wkDevList'); WKD.list = j.dev; WKD.err = '';
+  } catch (e) { WKD.err = e.message; if (/停用|連結不對/.test(e.message)) { try { localStorage.removeItem('ship-device'); } catch (x) {} } }
+  if (WKD.sess && !silent) return devOpenCount();
+  view = 'home'; devRender();
+}
+function devBar() {
+  const s = WKD.sess; if (!s) return '';
+  return '<div class="card" style="background:#10223a;color:#fff;padding:12px 14px;margin-bottom:10px"><div style="font-size:18px;font-weight:700">' + esc(s.people.map(p => p.who).join('、')) + ' 正在盤點 ' + esc(s.batch) + '</div>' +
+    '<div style="font-size:13px;opacity:.85">' + s.people.map(p => esc(p.who) + ' ' + esc(p.start) + ' 開始').join('・') + '</div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="sm" data-wkadd>＋ 加一人</button>' +
+    s.people.map(p => '<button class="sm" data-wkleave="' + esc(p.who) + '">' + esc(p.who) + ' 我先離開</button>').join('') +
+    '<button class="sm pri" data-wkfinish>全部盤完了</button></div></div>';
+}
+function devRender() {
+  let h;
+  if (WKD.err && !WKD.list) h = '<p class="empty">' + esc(WKD.err) + '</p>';
+  else if (WKD.pick) {
+    const j = (WKD.list && WKD.list.jobs || []).find(x => String(x.cid) === String(WKD.pick)) || { batch: WKD.sess ? WKD.sess.batch : '' };
+    h = '<button class="sm" data-wkback style="margin-bottom:10px">← 今天要盤的貨</button><h2 style="margin:0">' + esc(j.batch) + ' 電子盤點單</h2>' +
+      '<p>' + (WKD.sess ? '第二個人也要在手機按「開始」，再輸入他的開始碼，名字才會記上去。' : '請先在自己手機的「🙋 我的工作」按「開始」，再輸入 4 位數開始碼。') + '</p>' +
+      '<div style="font-size:40px;font-weight:900;letter-spacing:14px;text-align:center;margin:8px 0">' + esc((WKD.code + '____').slice(0, 4)) + '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:320px;margin:0 auto">' +
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', '清除', '0', '確定'].map(k => '<button style="min-height:56px;font-size:20px" class="' + (k === '確定' ? 'pri' : '') + '" data-wkkey="' + k + '"' + (WKD.busy ? ' disabled' : '') + '>' + k + '</button>').join('') + '</div>';
+  } else {
+    const L = WKD.list || { name: '', jobs: [] };
+    h = '<h2 style="margin:0 0 4px">今天要盤的貨</h2><div class="mt" style="margin-bottom:10px">' + esc(L.name) + '・只列派下來、還沒盤完的盤點單</div>';
+    if (!L.jobs.length) h += '<p class="empty">目前沒有要盤的貨</p>';
+    L.jobs.forEach(j => { h += '<button class="card" data-wkpick="' + esc(j.cid) + '" style="display:block;width:100%;text-align:left;padding:14px;margin-bottom:10px"><b style="font-size:18px">' + esc(j.batch) + '　' + esc(j.job) + '</b><div class="mt">派給 ' + esc(j.people.join('、')) +
+      (j.on.length ? '・' + esc(j.on.join('、')) + ' 正在盤' : '') + '</div></button>'; });
+    h += '<button class="sm" data-wkreload>↻ 重新整理</button>';
+  }
+  $('#app').innerHTML = devBar() + h;
+}
+async function devOpenCount() {
+  const s = WKD.sess; if (!s) return devRender();
+  DATA.containers = [{ id: s.cid, code: s.batch, port: '' }];
+  await openCount({ id: s.cid });   // 現有的電子盤點單畫面，api 會帶平板和開始碼的身分
+}
+async function devCall(action, payload) {
+  WKD.busy = true;
+  try { return await api(action, payload); }
+  finally { WKD.busy = false; }
+}
+// 平板和我的工作的按鈕（放在原本的點擊之前，只處理 data-wk*）
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-wkstart],[data-wkhome],[data-wkdevmake],[data-wkdevstop],[data-wkcopy],[data-wkpick],[data-wkback],[data-wkkey],[data-wkadd],[data-wkleave],[data-wkfinish],[data-wkreload],#wkme');
+  if (!t) return;
+  e.stopPropagation(); e.preventDefault();
+  const d = t.dataset;
+  try {
+    if (t.id === 'wkme') return wkOpen();
+    if ('wkhome' in d) { view = 'home'; render(); return; }
+    if (d.wkstart) { t.disabled = true; const j = await api('wkStart', { cid: d.wkstart }); haptic('success');
+      const job = WKM.jobs.find(x => String(x.cid) === String(d.wkstart)); if (job) job.code = j.start.code; render(); return; }
+    if ('wkdevmake' in d) { const n = ($('#wkdevname') || {}).value || ''; const j = await api('wkDeviceMake', { name: n });
+      await wkDevLoad(); WKV.link = location.origin + location.pathname + '?d=' + encodeURIComponent(j.device.token); render(); return; }
+    if (d.wkdevstop) { WKV = (await api('wkDeviceStop', { id: d.wkdevstop })).devices; render(); return; }
+    if ('wkcopy' in d) { try { await navigator.clipboard.writeText(WKV.link); toast('已複製'); } catch (x) { toast('請長按連結自己複製', true); } return; }
+    if (d.wkpick) { WKD.pick = d.wkpick; WKD.code = ''; devRender(); return; }
+    if ('wkback' in d) { WKD.pick = ''; WKD.code = ''; if (WKD.sess) devOpenCount(); else devStart(); return; }
+    if ('wkreload' in d) { devStart(); return; }
+    if ('wkadd' in d) { WKD.pick = WKD.sess.cid; WKD.code = ''; view = 'home'; devRender(); return; }
+    if (d.wkkey) {
+      const k = d.wkkey;
+      if (k === '清除') WKD.code = '';
+      else if (k === '確定') {
+        if (WKD.code.length !== 4) { toast('開始碼是 4 位數', true); return; }
+        const j = await devCall('wkDevUnlock', { cid: WKD.pick, code: WKD.code });
+        WKD.sess = j.sess; WKD.pick = ''; WKD.code = ''; wkSaveSess(); haptic('success'); return devOpenCount();
+      } else if (WKD.code.length < 4) WKD.code += k;
+      devRender(); return;
+    }
+    if (d.wkleave) { const j = await devCall('wkDevLeave', { who: d.wkleave }); WKD.sess = j.sess ? Object.assign({ id: WKD.sess.id }, j.sess) : null; wkSaveSess();
+      toast('已記下離開時間'); if (WKD.sess) render(); else { view = 'home'; devStart(); } return; }
+    if ('wkfinish' in d) { await devCall('wkDevFinish', {}); WKD.sess = null; wkSaveSess(); toast('已記下完成時間'); view = 'home'; CNT = null; devStart(); return; }
+  } catch (err) {
+    toast(err.message, true); t.disabled = false;
+    if (/鎖住|過期/.test(err.message) && DEV) { WKD.sess = null; wkSaveSess(); view = 'home'; devStart(); }
+    else if (DEV) devRender();
+  }
+}, true);
 
 // ===== 互動 =====
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, bad ? 5000 : 2600); }
