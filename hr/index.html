@@ -51,6 +51,8 @@
   .btn.line { background: #fff; color: #1f6b45; border: 1px solid #c9d2cc; height: 40px; font-size: 14px; }
   .btn.yellow { background: #ffd166; color: #17201b; width: 100%; margin-top: 12px; }
   .btn:disabled { opacity: .55; }
+  textarea { font: inherit; font-size: 16px; min-height: 110px; border-radius: 10px; border: 1px solid #c9d2cc; padding: 10px 12px; background: #fff; color: #17201b; width: 100%; resize: vertical; }
+  textarea:focus { outline: 2px solid #1f6b45; outline-offset: 1px; }
   input, select { font: inherit; font-size: 16px; height: 46px; border-radius: 10px; border: 1px solid #c9d2cc; padding: 0 12px; background: #fff; color: #17201b; width: 100%; }
   input:focus, select:focus, button:focus-visible { outline: 2px solid #1f6b45; outline-offset: 1px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -252,9 +254,10 @@
       render();
       loadCs().then(function () { if (view === 'home' && csOn()) render(); });   // 同意書：另外讀，首頁先出來
       loadAdm().then(function () { if (view === 'home' && adm) render(); });   // 🛠 管理：有權限的人才會出現按鈕
+      loadSh().then(function () { if (view === 'home' && sh) render(); });   // 🛡️ 申訴：開放的人才會出現按鈕
     });
   }
-  function render() { if (view === 'adm') return renderAdm(); if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); if (view === 'cs') return renderCs(); if (view === 'csdoc') return renderCsDoc(); if (view === 'cssign') return renderCsSign(); if (view === 'cspdf') return renderCsPdf(); renderHome(); }
+  function render() { if (view === 'sh') return renderSh(); if (view === 'shok') return renderShOk(); if (view === 'adm') return renderAdm(); if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); if (view === 'cs') return renderCs(); if (view === 'csdoc') return renderCsDoc(); if (view === 'cssign') return renderCsSign(); if (view === 'cspdf') return renderCsPdf(); renderHome(); }
   function go(v) { view = v; render(); }
   function toBot(what) {
     call('wp_bot', { what: what }).then(function () { try { if (tg) tg.close(); } catch (e) {} if (DEMO) alertMsg('（範例）bot 會傳面板給你，網頁關掉'); });
@@ -287,7 +290,7 @@
       h('button', { onclick: function () { go('fix'); }, text: '✏️ 更正資料' }),
       h('button', { onclick: function () { toBot('status'); }, text: '📋 回 bot 面板' }));
     show([top, h('div', { class: 'wrap' }, admCard(), todos, csHomeCard(), applyBlock(), h('h2', { text: '我的資料' }), tools,
-      h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }))]);
+      h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }), shCard())]);
   }
 
   // ── 補件 ──
@@ -1190,6 +1193,124 @@
     }).catch(function (e) { box.innerHTML = ''; box.appendChild(h('div', { class: 'msg err', text: (e && e.message) || '文件顯示失敗' })); });
   }
 
+  // ── 🛡️ 性騷擾／霸凌申訴（wp_sh_…；只有人事收到）──
+  var sh = null, sf = null, shDone = null, shBusy = false;
+  function loadSh() {
+    return call('wp_sh_info').then(function (v) { sh = v && v.ok ? v : null; return sh; });
+  }
+  function shCard() {
+    if (!sh) return null;
+    return h('button', { class: 'btn line', style: 'width:100%', text: '🛡️ 性騷擾／霸凌申訴', onclick: function () { shOpen(); } });
+  }
+  function shOpen() {
+    if (!sf) sf = { type: '', other: '', role: '', date: '', time: '', repeat: false, place: '', what: '', witness: '', want: '',
+      phone: sh.phone || '', email: sh.email || '', files: [], nonce: String(Date.now()) + Math.random().toString(36).slice(2, 8) };
+    go('sh');
+  }
+  // 選項按鈕：按了只換顏色，不重畫整頁（才不會跳回最上面）
+  function shChips(list, key) {
+    var box = h('div', { class: 'pick' });
+    list.forEach(function (t) {
+      var b = h('button', { type: 'button', class: 'pk' + (sf[key] === t ? ' on' : ''), 'aria-pressed': sf[key] === t ? 'true' : 'false', text: t, onclick: function () {
+        sf[key] = t;
+        Array.prototype.forEach.call(box.children, function (x) { var on = x === b; x.className = 'pk' + (on ? ' on' : ''); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      } });
+      box.appendChild(b);
+    });
+    return box;
+  }
+  function shIn(key, ph, type, max) {
+    return h('input', { type: type || 'text', value: sf[key], placeholder: ph || '', maxlength: max || 200, 'aria-label': ph || key, oninput: function (e) { sf[key] = e.target.value; } });
+  }
+  function shTa(key, ph, max) {
+    var t = h('textarea', { placeholder: ph || '', maxlength: max || 1000, 'aria-label': ph || key, oninput: function (e) { sf[key] = e.target.value; } });
+    t.value = sf[key];
+    return t;
+  }
+  function shFiles() {
+    var box = h('div', { class: 'card' });
+    var draw = function () {
+      box.innerHTML = '';
+      box.appendChild(h('div', { class: 'label', text: '證據（可不傳，最多 ' + sh.max + ' 個）' }));
+      box.appendChild(h('div', { class: 'muted', text: '截圖、照片或 PDF' }));
+      if (sf.files.length) box.appendChild(thumbs(sf.files));
+      if (sf.files.length < sh.max) {
+        var b = h('button', { type: 'button', class: 'btn light', text: sf.files.length ? '📷 再加一個' : '📷 選照片或 PDF', onclick: function () {
+          var inp = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true });
+          inp.addEventListener('change', function () {
+            var list = Array.prototype.slice.call(inp.files || []).slice(0, sh.max - sf.files.length);
+            if (!list.length) return;
+            b.disabled = true; b.textContent = '上傳中…';
+            var next = function () {
+              var f = list.shift();
+              if (!f) return draw();
+              readFile(f).then(function (r) {
+                return call('wp_sh_up', { mime: r.mime, data: r.data }).then(function (v) {
+                  if (!v || !v.ok) throw new Error((v && v.error) || '上傳失敗');
+                  sf.files.push({ tok: v.tok, thumb: r.thumb, pdf: r.mime === 'application/pdf' });
+                  next();
+                });
+              }).catch(function (e) { alertMsg(e.message || String(e)); draw(); });
+            };
+            next();
+          });
+          inp.click();
+        } });
+        box.appendChild(b);
+      }
+    };
+    draw();
+    return box;
+  }
+  function renderSh() {
+    if (!sh) return go('home');
+    var send = h('button', { class: 'btn', text: '送出申訴', onclick: function () { shSend(send); } });
+    show([headBar('性騷擾／霸凌申訴'), h('div', { class: 'wrap' },
+      errBox(),
+      h('div', { class: 'tip', text: '這裡送出的內容只有人事看得到，不會通知主管或群組。公司不會因為您申訴而給您不利的處分（防治辦法第十四條）。' }),
+      h('div', { class: 'card' },
+        h('div', { class: 'label', text: '申訴人' }), h('div', { text: sh.name + (sh.dept ? '　' + sh.dept : '') + '（系統帶入）' }),
+        h('div', { class: 'label', text: '聯絡電話' }), shIn('phone', '手機或市話', 'tel', 30),
+        h('div', { class: 'label', text: 'Email（可不填）' }), shIn('email', 'Email', 'email', 100)),
+      h('div', { class: 'card' }, h('div', { class: 'label', text: '申訴類型' }), shChips(sh.types, 'type')),
+      h('div', { class: 'card' }, h('div', { class: 'label', text: '對方是誰' }), shIn('other', '姓名或描述（例如：倉庫的某某）'), shChips(sh.roles, 'role')),
+      h('div', { class: 'card' },
+        h('div', { class: 'label', text: '什麼時候' }),
+        h('input', { type: 'date', value: sf.date, max: sh.today, 'aria-label': '發生日期', onchange: function (e) { sf.date = e.target.value; } }),
+        shIn('time', '大約幾點（例如：下午 3 點左右，可不填）', 'text', 30),
+        h('label', { class: 'row muted' }, h('input', { type: 'checkbox', class: 'cb', checked: sf.repeat || null, onchange: function (e) { sf.repeat = e.target.checked; } }), '不只一次（日期填第一次發生的那天）'),
+        h('div', { class: 'label', text: '在哪裡' }), shIn('place', '例如：二樓辦公室、LINE 群組')),
+      h('div', { class: 'card' },
+        h('div', { class: 'label', text: '發生經過' }), shTa('what', '請寫下對方說了什麼、做了什麼，越具體越好…', 5000),
+        h('div', { class: 'label', text: '有誰看到或聽到（可不填）' }), shIn('witness', '姓名', 'text', 300)),
+      shFiles(),
+      h('div', { class: 'card' }, h('div', { class: 'label', text: '希望公司怎麼協助（可不填）' }), shTa('want', '例如：先不要和對方同一班', 1000)),
+      send)]);
+  }
+  function shSend(btn) {
+    if (shBusy) return;
+    var miss = !sf.type ? '請選申訴類型。' : !sf.other.trim() ? '請填對方是誰（不知道姓名可以寫描述）。' : !sf.role ? '請選對方是同事、主管、客戶廠商或其他。' :
+      !sf.date ? '請選發生日期。' : !sf.place.trim() ? '請填在哪裡發生。' : sf.what.trim().length < 10 ? '請把發生經過寫具體一點（至少 10 個字）。' :
+      sf.phone.replace(/\D/g, '').length < 8 ? '請填可以聯絡到您的電話。' : '';
+    if (miss) return showErr(miss);
+    shBusy = true; btn.disabled = true; btn.textContent = '送出中…';
+    call('wp_sh_send', { type: sf.type, other: sf.other, role: sf.role, date: sf.date, time: sf.time, repeat: sf.repeat, place: sf.place,
+      what: sf.what, witness: sf.witness, want: sf.want, phone: sf.phone, email: sf.email, nonce: sf.nonce,
+      toks: sf.files.map(function (x) { return x.tok; }) }).then(function (v) {
+      shBusy = false;
+      if (!v || !v.ok) { btn.disabled = false; btn.textContent = '送出申訴'; return showErr((v && v.error) || '沒有送出，請再試一次。'); }
+      shDone = v; sf = null; go('shok');
+    });
+  }
+  function renderShOk() {
+    var d = shDone || {};
+    show([headBar('已收到您的申訴'), h('div', { class: 'wrap' },
+      h('div', { class: 'card', style: 'text-align:center' }, h('div', { class: 'muted', text: '收件編號' }), h('div', { class: 'big', text: d.no || '' }), h('div', { class: 'muted', text: d.at || '' })),
+      h('div', { class: 'card' }, h('div', { text: '人事會在 10 個工作日內（' + (d.accept || '') + ' 前）通知您是否受理，之後的處理會由人事直接和您聯絡。' }),
+        h('div', { class: 'muted', text: '請記下收件編號，詢問時報這個號碼就好。bot 也會私訊您這個編號。' })),
+      h('button', { class: 'btn light', text: '回首頁', onclick: function () { go('home'); } }))]);
+  }
+
   // ── 🛠 管理（wp_adm_…；只有你和「管理權限」分頁上的主管看得到）──
   var adm = null, admData = null, admFilter = '全部', admView = 'person', admBusy = {};
   function loadAdm() {
@@ -1378,6 +1499,9 @@
         if (api === 'wp_rec') return res(demoRec);
         if (api === 'wp_jz') return res(demoJz);
         if (api === 'wp_cs') return res(demoCs);
+        if (api === 'wp_sh_info') return res({ ok: true, name: '王小明', dept: '辦公室', phone: '0912-345-678', email: 'wang@example.com', types: ['性騷擾', '職場霸凌', '客戶、廠商等外部人員', '不確定'], roles: ['同事', '主管', '客戶／廠商', '其他'], max: 5, today: '2026-12-29' });
+        if (api === 'wp_sh_up') return res({ ok: true, tok: 'demo' + Math.random() });
+        if (api === 'wp_sh_send') return res({ ok: true, no: '申2026-001', at: '12/29 09:32', accept: '1/12' });
         if (api === 'wp_adm_who') return res({ ok: true, admin: true, all: true });
         if (api === 'wp_adm_home') return res(demoAdm);
         if (api === 'wp_adm_nudge') return res({ ok: true, text: '已私訊' + p.name + '（範例）' });
