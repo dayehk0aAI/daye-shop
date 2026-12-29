@@ -177,7 +177,7 @@ const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
 // 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
-const PAGE_VER = '2026-12-28wk';
+const PAGE_VER = '2026-12-29rr';
 try {
   if (!sessionStorage.getItem('pageVerCheck')) {
     sessionStorage.setItem('pageVerCheck', '1');
@@ -662,7 +662,7 @@ function det() {
   if (tab === 'prod') body = c.prod.length ? '<div class="mt" style="padding:8px 0">生產數量預設等於出貨數量，對就按確認，不對再改。</div>' + c.prod.slice().sort((a, b) => !!a.by - !!b.by).map(p => prow(c, p)).join('') : '<p class="empty">還沒有品項</p>';
   else if (tab === 'decl' && isIn(c)) { const tb = c.inb && c.inb.tab; body = '<div style="padding:10px 0">' + (tb ? '<div class="mt">這批的出貨明細分頁 <b>' + esc(tb) + '</b></div><p><button class="pri" data-dcopenb="' + esc(tb) + '">📝 打開前置報關</button></p>' : '<div class="wn a"><span>ℹ</span><span>這批還沒選出貨明細分頁。報單還沒來的批次，可以在進貨面板首頁按「📝 前置報關」直接挑來源表分頁。</span></div><p><button data-declopen>📝 前置報關（挑分頁）</button></p>') + '</div>'; }
   else if (tab === 'cost' && isIn(c)) body = costBody(c);
-  else body = (tab === 'post' && isIn(c) ? inbFiles(c) : '') + rulesFor(c).filter(r => r.stage === tab).map(r => row(c, r)).join('');
+  else body = (tab === 'post' && isIn(c) ? inbFiles(c) + rrBox(c) : '') + rulesFor(c).filter(r => r.stage === tab).map(r => row(c, r)).join('');
   return (tg ? '' : '<button class="sm" data-back style="margin-bottom:10px">← ' + esc(backView(c) === 'home' ? '進貨面板' : c.type) + '</button>') +
     '<div class="hd"><div><div style="font-size:22px;font-weight:800">' + esc(c.code + ' ' + c.port) + '</div><div class="mt">' + esc((isIn(c) ? [c.inb && c.inb.kind, c.inb && c.inb.company, '報單 ' + c.po, etdT(c) !== null ? '可領 ' + fd(etdT(c)) : '', c.inb && c.inb.arrived ? '到貨 ' + c.inb.arrived : ''] : [c.type, c.po ? 'P/O ' + c.po : '', 'ETD ' + c.etd, c.cutoff ? '結關 ' + cutTxt(c) : '']).filter(Boolean).join('・')) + (isIn(c) && c.inb && c.inb.summary ? '<br>' + esc(c.inb.summary) : '') + '</div><div id="cdt" class="nm" style="font-size:15px;font-weight:700;margin-top:4px" data-id="' + esc(c.id) + '"></div>' + tl(ms(c), c) + '</div><div style="display:flex;gap:8px;align-items:center">' + ring(c, 60) + (isIn(c) ? '' : '<div style="flex:1">' + box(pq(c)) + '</div>') + '</div></div>' +
     warns(c).map(x => '<div class="wn ' + x[0] + '" style="margin-top:8px"><span>⚠</span><span>' + esc(x[1]) + '</span></div>').join('') + key(c) +
@@ -1729,6 +1729,70 @@ document.addEventListener('click', async ev => {
 const DIR_1600 = 'https://drive.google.com/drive/folders/14OYmOzEDyGPJO9uYIXLSMXfwfpWLABZ8';   // 16.進出貨單
 const xlsxUrl = id => 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
 function followSel(c) { const u = ui(c), b = c.inb || {}; if (u.followers) return u.followers; const s = b.follower ? b.follower.split('、').filter(Boolean) : []; return COUNTERS ? s.filter(n => COUNTERS.includes(n)) : s; }
+// ===== 🔄 重新讀來源表：改好來源表後按一次，驗貨表／電子盤點單／電子跟櫃單照編號對齊，已填的留著 =====
+let RR = null;   // { can, decide }：第一次用才問後台
+function rrWho() {
+  if (RR || rrWho.busy) return;
+  rrWho.busy = 1;
+  api('inbRereadWho').then(j => { RR = j.reread || { can: false }; render(); }).catch(() => { RR = { can: false }; }).finally(() => { rrWho.busy = 0; });
+}
+const RR_T = { add: ['新增', 'var(--ok,#1d8a4e)'], fix: ['補上／改名', 'var(--acc,#1f6fb5)'], qty: ['數量改了', 'var(--warn)'], gone: ['來源表已刪', 'var(--bad)'], drop: ['拿掉', 'var(--mut)'] };
+function rrBox(c) {
+  const b = c.inb || {}, u = ui(c), r = u.rr;
+  if (!b.tab) return '';
+  rrWho();
+  if (!RR || !RR.can) return '';
+  let h = '<div style="margin:8px 0 4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">' +
+    '<div><div class="mt" style="font-weight:700;color:var(--ink)">🔄 重新讀來源表</div><div class="mt">改好「' + esc(b.tab) + '」後按一次；已填的資料都留著</div></div>' +
+    '<button class="sm" data-rr="look"' + (u.rrBusy ? ' disabled' : '') + '>' + (u.rrBusy === 'look' ? '<span class="spin"></span> 對照中…' : '🔄 重新讀來源表') + '</button></div>';
+  if (r) {
+    h += r.parts.map(p => {
+      if (p.skip || p.err) return '<div class="mt" style="margin-top:6px"><b>' + esc(p.name) + '</b>：' + esc(p.skip || ('讀不到：' + p.err)) + '</div>';
+      const s = p.sum || {}, list = (p.items || []).map(x => '<div style="display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:2px 8px;padding:5px 0;border-top:1px solid var(--line)">' +
+        '<b style="color:' + (RR_T[x.t] || ['', 'var(--ink)'])[1] + '">' + esc((RR_T[x.t] || [x.t])[0]) + '</b><div>' + esc(x.name) + (x.code ? ' <span class="mt">' + esc(x.code) + '</span>' : '') + ' · ' + esc(x.q) +
+        (x.was ? '<div class="mt">' + esc(x.was) + '</div>' : '') + '</div></div>').join('');
+      return '<div style="margin-top:8px"><div style="font-weight:700">' + esc(p.name) + '</div><div class="mt">' + (s.same || 0) + ' 列一樣' + (p.keep ? '・' + esc(p.keep) : '') + (p.noMove ? '・有不合格的列，驗貨表只往後加、不刪' : '') + '</div>' +
+        (list || '<div class="mt">和來源表一樣，不用改</div>') + '</div>';
+    }).join('');
+    const any = r.parts.some(p => (p.items || []).length);
+    if (r.done) h += '<div class="wn a" style="margin-top:8px"><span>✓</span><span>已照來源表更新。黃字和紅字的列在表上有註記。</span></div>';
+    else h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' + (any ? '<button class="pri" data-rr="apply"' + (u.rrBusy ? ' disabled' : '') + '>' + (u.rrBusy === 'apply' ? '<span class="spin"></span> 更新中…' : '確定套用（三份一起）') + '</button>' : '') +
+      '<button class="sm" data-rr="close">' + (any ? '先不要' : '關掉') + '</button></div>';
+  }
+  const pend = (r && r.pending) || u.rrPend || [];
+  if (pend.length) h += '<div style="margin-top:8px"><div style="font-weight:700;color:var(--bad)">來源表已刪、但已經有人填過的列</div>' + pend.map(x =>
+    '<div style="padding:5px 0;border-top:1px solid var(--line)">' + esc(x.sheet) + '：' + esc(x.name) + (x.code ? ' <span class="mt">' + esc(x.code) + '</span>' : '') +
+    ((r && r.decide) || RR.decide ? ' <button class="sm" data-rr="del" data-k="' + esc(x.kind) + '" data-r="' + x.r + '" data-key="' + esc(x.key) + '">刪掉</button> <button class="sm" data-rr="keep" data-k="' + esc(x.kind) + '" data-r="' + x.r + '" data-key="' + esc(x.key) + '">留著</button>' : ' <span class="mt">（等 Mandy 決定）</span>') + '</div>').join('') + '</div>';
+  return h + '</div>';
+}
+document.addEventListener('click', async ev => {
+  const t = ev.target && ev.target.closest ? ev.target.closest('[data-rr]') : null;
+  if (!t || t.disabled) return;
+  const c = C(cur); if (!c) return;
+  const u = ui(c), a = t.dataset.rr;
+  if (a === 'close') { u.rr = null; render(); return; }
+  if (a === 'look' || a === 'apply') {
+    u.rrBusy = a; render();
+    try {
+      const j = await api('inbReread', { cid: c.id, apply: a === 'apply' ? 1 : 0 });
+      if (j.container) Object.assign(c, j.container);
+      u.rr = j.reread; u.rrPend = j.reread.pending || [];
+      if (a === 'apply') { toast(j.msg || '已更新'); haptic('success'); }
+    } catch (e) { toast(e.message, true); haptic('error'); }
+    u.rrBusy = ''; render(); return;
+  }
+  if (a === 'del' || a === 'keep') {
+    if (a === 'del' && !t.dataset.sure) { t.dataset.sure = 1; t.textContent = '再按一次確定刪掉'; return; }
+    try {
+      const j = await api(a === 'del' ? 'inbRereadDel' : 'inbRereadKeep', { cid: c.id, kind: t.dataset.k, r: Number(t.dataset.r), key: t.dataset.key });
+      if (j.container) Object.assign(c, j.container);
+      u.rrPend = j.reread.pending || []; if (u.rr) u.rr.pending = u.rrPend;
+      toast(j.msg || '好了'); haptic('success');
+    } catch (e) { toast(e.message, true); haptic('error'); }
+    render();
+  }
+});
+
 /** 到貨後最上面：這一批的檔案 */
 function inbFiles(c) {
   const b = c.inb || {}, btn = (k, t, on) => '<button class="sm" data-inb="' + k + '"' + (on ? '' : ' disabled') + '>' + t + '</button>';
