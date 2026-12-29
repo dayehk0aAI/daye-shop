@@ -51,7 +51,7 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
 <script>
 'use strict';
 {
-const API_URL = 'https://script.google.com/macros/s/AKfycbxPbySYl4R23OWzxbHk7yQOCuZEHQvUL39FaahSQ-JTfbrcihDzJUjiAqiwhTiwMqe3ug/exec';   // 個人工作面板 Apps Script 試用第1版
+const API_URL = 'https://script.google.com/macros/s/AKfycbxPbySYl4R23OWzxbHk7yQOCuZEHQvUL39FaahSQ-JTfbrcihDzJUjiAqiwhTiwMqe3ug/exec';   // 個人工作面板 Apps Script 試用版
 const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
 if (tg) { tg.ready(); tg.expand(); }
 const $ = s => document.querySelector(s);
@@ -73,7 +73,9 @@ function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.st
 /* ---------- 時間 ---------- */
 const ts = s => { const m = String(s || '').match(/(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; };
 const hm = s => String(s || '').replace(/^\d{4}\/\d{2}\/\d{2} /, '');
-const spentMin = j => { const a = ts(j.start); if (!a) return 0; return Math.max(0, ((ts(j.end) || Date.now()) - a) / 60000); };
+/* 有時段就照時段加總（暫停的時間不算），沒有時段的舊資料才用開始到完成 */
+const segsOf = j => (j.segs && j.segs.length) ? j.segs.map(s => [s[0], s[1] || (j.state === '進行中' ? Date.now() : s[0])]) : (ts(j.start) ? [[ts(j.start), ts(j.end) || Date.now()]] : []);
+const spentMin = j => segsOf(j).reduce((a, s) => a + Math.max(0, s[1] - s[0]), 0) / 60000;
 const fmtMin = m => { m = Math.round(m); return m < 60 ? m + ' 分' : Math.floor(m / 60) + ' 時 ' + pad(m % 60) + ' 分'; };
 const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)) + ':' + pad(s % 60); };
 
@@ -89,7 +91,7 @@ function clockSvg(jobs) {
   const arc = (a0, a1, rr) => { if (a1 < a0) a1 += 360; a1 = Math.min(a0 + 359.9, Math.max(a1, a0 + 1.5)); const [x0, y0] = pt(a0, rr), [x1, y1] = pt(a1, rr); return 'M' + x0 + ' ' + y0 + 'A' + rr + ' ' + rr + ' 0 ' + (a1 - a0 > 180 ? 1 : 0) + ' 1 ' + x1 + ' ' + y1; };
   let s = '<circle cx="150" cy="150" r="144" fill="var(--bg)" stroke="var(--ink)" stroke-width="4"/>';
   s += '<path d="' + arc(240, 150, R) + '" stroke="color-mix(in srgb,var(--ink) 9%,transparent)" stroke-width="30" fill="none"/>';
-  for (const j of jobs) { const a = ts(j.start); if (!a) continue; const b = ts(j.end) || now; s += '<path d="' + arc(ang(a), ang(b), R) + '" stroke="' + color(j.type) + '" stroke-width="30" fill="none"><title>' + esc(j.type + ' ' + j.what) + '</title></path>'; }
+  for (const j of jobs) for (const [a, b] of segsOf(j)) s += '<path d="' + arc(ang(a), ang(b || now), R) + '" stroke="' + color(j.type) + '" stroke-width="30" fill="none"><title>' + esc(j.type + ' ' + j.what) + '</title></path>';
   for (let i = 0; i < 60; i++) { const [x0, y0] = pt(i * 6, i % 5 ? 136 : 130), [x1, y1] = pt(i * 6, 140); s += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x1 + '" y2="' + y1 + '" stroke="var(--ink)" stroke-width="' + (i % 5 ? 1 : 3) + '"/>'; }
   for (let h = 1; h <= 12; h++) { const [x, y] = pt(h * 30, 80); s += '<text x="' + x + '" y="' + (+y + 7) + '" text-anchor="middle" font-size="20" font-weight="800" fill="var(--ink)">' + h + '</text>'; }
   const d = new Date();
@@ -124,17 +126,18 @@ function effOf(jobs) {
 
 /* ---------- 員工：我的工作 ---------- */
 function mineView() {
-  const run = D.mine.find(j => j.state === '進行中'), next = D.mine.filter(j => j.state === '未開始'), done = D.mine.filter(j => j.state === '完成');
+  const run = D.mine.find(j => j.state === '進行中'), paused = D.mine.filter(j => j.state === '暫停'), next = D.mine.filter(j => j.state === '暫停' || j.state === '未開始'), done = D.mine.filter(j => j.state === '完成');
   let h = '';
   if (run) h += '<div class="slab"><div><div class="t">正在做 ・ ' + esc(run.type) + '</div><div class="n">' + esc(run.what) + '</div><div class="t num">' + (run.qty ? '要做 ' + esc(run.qty) + esc(run.unit) + ' ・ ' : '') + '開始 ' + esc(hm(run.start)) + '</div></div><div class="clock num" id="clock">' + fmtClock(spentMin(run) * 60000) + '</div>' +
-    '<div class="sacts"><input id="n_run" inputmode="decimal" placeholder="做了多少" aria-label="做了多少"><span class="t">' + esc(run.unit || '') + '</span><button class="b pri" data-finish="' + esc(run.id) + '">完成</button></div></div>';
+    '<div class="sacts"><button class="b" data-pause="' + esc(run.id) + '">暫停</button><input id="n_run" inputmode="decimal" placeholder="做了多少" aria-label="做了多少"><span class="t">' + esc(run.unit || '') + '</span><button class="b pri" data-finish="' + esc(run.id) + '">完成</button></div></div>';
+  else if (paused.length) { const p = paused[0]; h += '<div class="slab idle"><div><div class="t">已暫停 ・ ' + esc(p.type) + '</div><div class="n">' + esc(p.what) + '</div><div class="t num" style="font-weight:400">已做 ' + fmtMin(spentMin(p)) + (p.qty ? ' ・ 要做 ' + esc(p.qty) + esc(p.unit) : '') + '</div></div><div class="clock num" style="color:var(--mut)">' + fmtClock(spentMin(p) * 60000) + '</div><div class="sacts"><button class="b pri" data-start="' + esc(p.id) + '">繼續</button></div></div>'; }
   else if (next.length) h += '<div class="slab idle"><div><div class="t">下一件 ・ ' + esc(next[0].type) + '</div><div class="n">' + esc(next[0].what) + '</div><div class="t" style="font-weight:400">' + esc(next[0].by) + ' 派的' + (next[0].qty ? ' ・ 要做 ' + esc(next[0].qty) + esc(next[0].unit) : '') + '</div></div><div class="clock num" style="color:var(--mut)">--:--:--</div><div class="sacts"><button class="b pri" data-start="' + esc(next[0].id) + '">開始</button></div></div>';
   else h += '<div class="slab idle"><div><div class="n">今天沒有派給你的工作</div></div><div class="clock num" style="color:var(--mut)">--:--:--</div></div>';
   h += '<div class="clockbox">' + clockSvg(D.mine) + '</div>' + legend();
   const rest = run ? next : next.slice(1);
   h += '<div class="panel"><div class="row sb"><h2>接下來（照順序）</h2><span class="note num" style="margin:0">完成 ' + done.length + '/' + D.mine.length + '</span></div>' +
-    (rest.length ? rest.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta"><span>' + esc(j.by) + ' 派的</span>' + (j.qty ? '<span class="num">要做 ' + esc(j.qty) + esc(j.unit) + '</span>' : '') + '</div></div><div class="acts">' + (!run && i === 0 ? '' : '') + '</div></div>').join('') : '<p class="note">後面沒有排工作了。</p>') +
-    done.map(j => '<div class="item done"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta num"><span>做了 ' + esc(j.done) + esc(j.unit) + '</span><span>實際 ' + fmtMin(spentMin(j)) + ' ・ ' + esc(hm(j.start)) + '–' + esc(hm(j.end)) + '</span></div></div><div class="acts"></div></div>').join('') + '</div>';
+    (rest.length ? rest.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta"><span>' + (j.state === '暫停' ? '已暫停 ・ 已做 ' + fmtMin(spentMin(j)) : esc(j.by) + ' 派的') + '</span>' + (j.qty ? '<span class="num">要做 ' + esc(j.qty) + esc(j.unit) + '</span>' : '') + '</div></div><div class="acts">' + (!run && i === 0 ? '' : '') + '</div></div>').join('') : '<p class="note">後面沒有排工作了。</p>') +
+    done.map(j => '<div class="item done"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta num"><span>做了 ' + esc(j.done) + esc(j.unit) + '</span><span>實際 ' + fmtMin(spentMin(j)) + ' ・ ' + esc(hm(j.start)) + '–' + esc(hm(j.end)) + (j.segs && j.segs.length > 1 ? '（分 ' + j.segs.length + ' 段）' : '') + '</span></div></div><div class="acts"></div></div>').join('') + '</div>';
   const E = effOf(D.mine);
   h += '<div class="panel"><h2>今日效率</h2><div class="eff"><div>' + gauge(E.score) + '</div><div>' + effBar('標準時間達成率', E.S, E.S === null ? '工作類型填了標準工時才會算' : '') + effBar('派工完成率', E.P) + '</div></div></div>';
   return h;
@@ -145,7 +148,7 @@ function strip(jobs) {
   const H0 = 7 * 60, span = 12 * 60, base = new Date(); base.setHours(0, 0, 0, 0);
   const x = t => Math.max(0, Math.min(100, ((t - base) / 60000 - H0) / span * 100));
   let h = '';
-  for (const j of jobs) { const a = ts(j.start); if (!a) continue; const b = ts(j.end) || Date.now(), l = x(a); h += '<div class="blk" title="' + esc(j.type + ' ' + j.what + ' ' + hm(j.start) + '–' + (j.end ? hm(j.end) : '進行中')) + '" style="left:' + l + '%;width:' + Math.max(.4, x(b) - l) + '%;background:' + color(j.type) + '"></div>'; }
+  for (const j of jobs) for (const [a, b] of segsOf(j)) { const l = x(a); h += '<div class="blk" title="' + esc(j.type + ' ' + j.what) + '" style="left:' + l + '%;width:' + Math.max(.4, x(b) - l) + '%;background:' + color(j.type) + '"></div>'; }
   for (let t = 8; t <= 18; t += 2) h += '<span class="tk num" style="left:' + ((t * 60 - H0) / span * 100) + '%">' + t + ':00</span>';
   return '<div class="strip">' + h + '<span class="now" style="left:' + x(Date.now()) + '%"></span></div>';
 }
@@ -153,10 +156,10 @@ function bossView() {
   const team = D.team || [], names = [...new Set((D.people || []).map(p => p.name).concat(team.map(j => j.who)))];
   const rows = names.map(n => {
     const js = team.filter(j => j.who === n), run = js.find(j => j.state === '進行中'), E = effOf(js);
-    return '<div class="who"><div><div class="nm">' + esc(n) + '</div><div class="mini">' + gauge(E.score, true) + '</div><div class="note">' + (run ? '▶ ' + esc(run.type + ' ' + run.what) + ' <span class="num">' + fmtMin(spentMin(run)) + '</span>' : js.length ? '目前沒有在做' : '今天還沒派工作') + '</div></div><div>' + strip(js) +
+    return '<div class="who"><div><div class="nm">' + esc(n) + '</div><div class="mini">' + gauge(E.score, true) + '</div><div class="note">' + (run ? '▶ ' + esc(run.type + ' ' + run.what) + ' <span class="num">' + fmtMin(spentMin(run)) + '</span>' : js.some(j => j.state === '暫停') ? '⏸ 暫停中' : js.length ? '目前沒有在做' : '今天還沒派工作') + '</div></div><div>' + strip(js) +
       '<div class="note num">完成 ' + E.done + '/' + E.n + ' ・ 有效 ' + fmtMin(E.work) + (run && run.qty ? ' ・ 要做 ' + esc(run.qty) + esc(run.unit) : '') + '</div><button class="b sm" style="margin-top:6px" data-rec="' + esc(n) + '">評分・犯錯</button></div></div>';
   }).join('');
-  const queue = names.map(n => { const q = team.filter(j => j.who === n && j.state !== '完成'); return q.length ? '<h3 style="margin:12px 0 4px;font-size:16px">' + esc(n) + '</h3>' + q.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta">' + (j.state === '進行中' ? '進行中' : '排第 ' + (i + 1)) + '</div></div><div class="acts">' + (j.state === '未開始' && i > 0 ? '<button class="b sm" data-top="' + esc(j.id) + '">拉到最前</button>' : '') + '</div></div>').join('') : ''; }).join('');
+  const queue = names.map(n => { const q = team.filter(j => j.who === n && j.state !== '完成'); return q.length ? '<h3 style="margin:12px 0 4px;font-size:16px">' + esc(n) + '</h3>' + q.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta">' + (j.state === '進行中' ? '進行中' : j.state === '暫停' ? '暫停中' : '排第 ' + (i + 1)) + '</div></div><div class="acts">' + (j.state === '未開始' && i > 0 ? '<button class="b sm" data-top="' + esc(j.id) + '">拉到最前</button>' : '') + '</div></div>').join('') : ''; }).join('');
   return '<div class="grid2"><section class="panel"><h2>現在每個人在做什麼</h2>' + legend() + '<div>' + (rows || '<p class="note">你管的名單裡還沒有人。</p>') + '</div></section><aside>' +
     '<div class="panel"><h2>派一件工作</h2><div class="form"><select id="a_type" aria-label="工作類型">' + (D.types || []).map(t => '<option>' + esc(t.type) + '</option>').join('') + '</select><input id="a_what" placeholder="內容，例如 修枝剪 → 倉庫 B"><input id="a_qty" inputmode="decimal" placeholder="要做多少">' +
     '<div class="row">' + (D.people || []).map(p => '<button class="pick' + (pick.includes(p.name) ? ' on' : '') + '" data-who="' + esc(p.name) + '">' + esc(p.name) + '</button>').join('') + '</div><button class="b pri" data-assign>派出去</button></div></div>' +
@@ -194,10 +197,11 @@ document.addEventListener('click', async e => {
   if (d.tab) { tab = d.tab; render(); return; }
   if (d.who) { pick = pick.includes(d.who) ? pick.filter(x => x !== d.who) : pick.concat([d.who]); render(); return; }
   if ('recclose' in d) { REC = null; render(); return; }
-  if (!d.start && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
+  if (!d.start && !d.pause && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
   busy = true; t.disabled = true;
   try {
-    if (d.start) { save(await api('start', { id: d.start })); toast('開始了'); }
+    if (d.start) { save(await api('start', { id: d.start })); toast('開始計時'); }
+    else if (d.pause) { save(await api('pause', { id: d.pause })); toast('暫停了，按繼續再接著算'); }
     else if (d.finish) { save(await api('finish', { id: d.finish, done: ($('#n_run') || {}).value || '' })); toast('記下完成了，下一件在上面'); }
     else if ('assign' in d) { save(await api('assign', { type: $('#a_type').value, what: $('#a_what').value, qty: $('#a_qty').value, people: pick })); pick = []; toast('派出去了'); }
     else if (d.top) { save(await api('top', { id: d.top })); toast('拉到最前了'); }
