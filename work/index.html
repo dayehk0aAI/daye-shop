@@ -53,7 +53,7 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
 <script>
 'use strict';
 {
-const API_URL = 'https://script.google.com/macros/s/AKfycbxPbySYl4R23OWzxbHk7yQOCuZEHQvUL39FaahSQ-JTfbrcihDzJUjiAqiwhTiwMqe3ug/exec';   // 個人工作面板 Apps Script 試用版
+{
 const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
 if (tg) { tg.ready(); tg.expand(); }
 const $ = s => document.querySelector(s);
@@ -78,6 +78,9 @@ const hm = s => String(s || '').replace(/^\d{4}\/\d{2}\/\d{2} /, '');
 /* 有時段就照時段加總（暫停的時間不算），沒有時段的舊資料才用開始到完成 */
 const segsOf = j => (j.segs && j.segs.length) ? j.segs.map(s => [s[0], s[1] || (j.state === '進行中' ? Date.now() : s[0])]) : (ts(j.start) ? [[ts(j.start), ts(j.end) || Date.now()]] : []);
 const spentMin = j => segsOf(j).reduce((a, s) => a + Math.max(0, s[1] - s[0]), 0) / 60000;
+const DAY_H = 8;   // 一天工作 8 小時
+const fmtHr = m => (Math.round(m / 6) / 10).toFixed(1) + ' 小時';
+const dayPct = m => Math.min(100, Math.round(m / 60 / DAY_H * 100));
 const fmtMin = m => { m = Math.round(m); return m < 60 ? m + ' 分' : Math.floor(m / 60) + ' 時 ' + pad(m % 60) + ' 分'; };
 const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)) + ':' + pad(s % 60); };
 
@@ -157,7 +160,7 @@ function mineView() {
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
   const todayMin = D.mine.reduce((a, j) => a + segsOf(j).filter(sg => sg[0] >= d0.getTime()).reduce((x, sg) => x + Math.max(0, sg[1] - sg[0]), 0) / 60000, 0);
   const H = D.hours || { today: 0, month: 0 }, monthMin = Math.max(H.month, H.month - H.today + todayMin);
-  h += '<div class="panel"><h2>有在工作的時數</h2><div class="stats"><div class="stat"><div class="v num" id="hToday">' + fmtMin(todayMin) + '</div><div class="l">今天累積</div></div><div class="stat"><div class="v num">' + fmtMin(monthMin) + '</div><div class="l">' + (d0.getMonth() + 1) + ' 月累積</div></div></div><p class="note">只算按「開始」到「暫停」或「完成」的時間，暫停的時間不算。</p></div>';
+  h += '<div class="panel"><h2>有在工作的時數</h2><div class="stats"><div class="stat"><div class="v num" id="hToday">' + fmtHr(todayMin) + '</div><div class="l">今天累積（一天 ' + DAY_H + ' 小時）</div><div class="t" style="height:8px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden"><i id="hBar" style="display:block;height:100%;width:' + dayPct(todayMin) + '%;background:var(--ok)"></i></div></div><div class="stat"><div class="v num">' + fmtHr(monthMin) + '</div><div class="l">' + (d0.getMonth() + 1) + ' 月累積（約 ' + (Math.round(monthMin / 60 / DAY_H * 10) / 10) + ' 天）</div></div></div><p class="note">只算按「開始」到「暫停」或「完成」的時間，暫停的時間不算。</p></div>';
   h += '<div class="panel"><div class="row sb"><h2 style="margin:0">自己加一件工作</h2><button class="b sm" data-addtoggle>' + (addOpen ? '收起來' : '＋ 新增') + '</button></div>' + (addOpen ? '<div class="form" style="margin-top:10px"><select id="s_type" aria-label="工作類型">' + (D.types || []).map(t => '<option>' + esc(t.type) + '</option>').join('') + '</select><input id="s_what" placeholder="做什麼，例如 整理倉庫 B 區"><input id="s_qty" inputmode="decimal" placeholder="要做多少（可以不填）"><button class="b pri" data-selfadd>加進我的工作</button><p class="note" style="margin:0">主管沒派、臨時要做的工作加在這裡，主管看得到。</p></div>' : '') + '</div>';
   const E = effOf(D.mine);
   h += '<div class="panel"><h2>今日效率</h2><div class="eff"><div>' + gauge(E.score) + '</div><div>' + effBar('標準時間達成率', E.S, E.S === null ? '派工時選了加工項目才會算' : '') + effBar('派工完成率', E.P) + '</div></div></div>';
@@ -178,7 +181,7 @@ function bossView() {
   const rows = names.map(n => {
     const js = team.filter(j => j.who === n), run = js.find(j => j.state === '進行中'), E = effOf(js);
     return '<div class="who"><div><div class="nm">' + esc(n) + '</div><div class="mini">' + gauge(E.score, true) + '</div><div class="note">' + (run ? '▶ ' + esc(run.type + ' ' + run.what) + ' <span class="num">' + fmtMin(spentMin(run)) + '</span>' : js.some(j => j.state === '暫停') ? '⏸ 暫停中' : js.length ? '目前沒有在做' : '今天還沒派工作') + '</div></div><div>' + strip(js) +
-      js.filter(j => j.state === '完成').map(j => '<div class="note">✓ ' + esc(j.what) + (j.done ? ' ' + esc(j.done) + esc(j.unit) : '') + ' ' + jobGauge(j, 96) + (j.qcState === '合格' ? ' <span style="color:var(--ok)">質檢合格</span>' : j.qcState === '不合格' ? ' <span style="color:var(--bad);font-weight:800">質檢不合格</span>' : '') + '</div>').join('') + '<div class="note num">完成 ' + E.done + '/' + E.n + ' ・ 有效 ' + fmtMin(E.work) + (run && run.qty ? ' ・ 要做 ' + esc(run.qty) + esc(run.unit) : '') + '</div><button class="b sm" style="margin-top:6px" data-rec="' + esc(n) + '">評分・犯錯</button></div></div>';
+      js.filter(j => j.state === '完成').map(j => '<div class="note">✓ ' + esc(j.what) + (j.done ? ' ' + esc(j.done) + esc(j.unit) : '') + ' ' + jobGauge(j, 96) + (j.qcState === '合格' ? ' <span style="color:var(--ok)">質檢合格</span>' : j.qcState === '不合格' ? ' <span style="color:var(--bad);font-weight:800">質檢不合格</span>' : '') + '</div>').join('') + '<div class="note num">完成 ' + E.done + '/' + E.n + ' ・ 有效 ' + fmtHr(E.work) + '／' + DAY_H + ' 小時' + (run && run.qty ? ' ・ 要做 ' + esc(run.qty) + esc(run.unit) : '') + '</div><button class="b sm" style="margin-top:6px" data-rec="' + esc(n) + '">評分・犯錯</button></div></div>';
   }).join('');
   const queue = names.map(n => { const q = team.filter(j => j.who === n && j.state !== '完成'); return q.length ? '<h3 style="margin:12px 0 4px;font-size:16px">' + esc(n) + '</h3>' + q.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta">' + (j.state === '進行中' ? '進行中' : j.state === '暫停' ? '暫停中' : '排第 ' + (i + 1)) + '</div></div><div class="acts">' + (j.state === '未開始' && i > 0 ? '<button class="b sm" data-top="' + esc(j.id) + '">拉到最前</button>' : '') + '</div></div>').join('') : ''; }).join('');
   return '<div class="grid2"><section class="panel"><h2>現在每個人在做什麼</h2>' + legend() + '<div>' + (rows || '<p class="note">你管的名單裡還沒有人。</p>') + '</div></section><aside>' +
@@ -253,7 +256,7 @@ async function load() { render(); try { save(await api('load')); render(); } cat
 setInterval(() => {
   if (!D) return;
   const run = D.mine.find(j => j.state === '進行中'), c = $('#clock'); if (c && run) c.textContent = fmtClock(spentMin(run) * 60000);
-  const ht = $('#hToday'); if (ht && run) { const d0 = new Date(); d0.setHours(0, 0, 0, 0); ht.textContent = fmtMin(D.mine.reduce((x, j) => x + segsOf(j).filter(sg => sg[0] >= d0.getTime()).reduce((y, sg) => y + Math.max(0, sg[1] - sg[0]), 0) / 60000, 0)); }
+  const ht = $('#hToday'); if (ht && run) { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const tm = D.mine.reduce((x, j) => x + segsOf(j).filter(sg => sg[0] >= d0.getTime()).reduce((y, sg) => y + Math.max(0, sg[1] - sg[0]), 0) / 60000, 0); ht.textContent = fmtHr(tm); const hb = $('#hBar'); if (hb) hb.style.width = dayPct(tm) + '%'; }
   const n = new Date(), H = $('#hh');
   if (H) { H.setAttribute('transform', 'rotate(' + ((n.getHours() % 12) + n.getMinutes() / 60) * 30 + ' 150 150)'); $('#mh').setAttribute('transform', 'rotate(' + (n.getMinutes() + n.getSeconds() / 60) * 6 + ' 150 150)'); $('#sh').setAttribute('transform', 'rotate(' + n.getSeconds() * 6 + ' 150 150)'); }
 }, 1000);
