@@ -255,9 +255,10 @@
       loadCs().then(function () { if (view === 'home' && csOn()) render(); });   // 同意書：另外讀，首頁先出來
       loadAdm().then(function () { if (view === 'home' && adm) render(); });   // 🛠 管理：有權限的人才會出現按鈕
       loadSh().then(function () { if (view === 'home' && sh) render(); });   // 🛡️ 申訴：開放的人才會出現按鈕
+      loadRt().then(function () { if (view === 'home' && rt) render(); });   // 🎓 退休申請：符合年齡或年資的人才會出現
     });
   }
-  function render() { if (view === 'sh') return renderSh(); if (view === 'shok') return renderShOk(); if (view === 'adm') return renderAdm(); if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); if (view === 'cs') return renderCs(); if (view === 'csdoc') return renderCsDoc(); if (view === 'cssign') return renderCsSign(); if (view === 'cspdf') return renderCsPdf(); renderHome(); }
+  function render() { if (view === 'rt') return renderRt(); if (view === 'rtok') return renderRtOk(); if (view === 'sh') return renderSh(); if (view === 'shok') return renderShOk(); if (view === 'adm') return renderAdm(); if (view === 'fill') return renderFill(); if (view === 'fix') return renderFix(); if (view === 'lv') return renderLv(); if (view === 'rec') return renderRec(); if (view === 'jz') return renderJz(); if (view === 'cs') return renderCs(); if (view === 'csdoc') return renderCsDoc(); if (view === 'cssign') return renderCsSign(); if (view === 'cspdf') return renderCsPdf(); renderHome(); }
   function go(v) { view = v; render(); }
   function toBot(what) {
     call('wp_bot', { what: what }).then(function () { try { if (tg) tg.close(); } catch (e) {} if (DEMO) alertMsg('（範例）bot 會傳面板給你，網頁關掉'); });
@@ -290,7 +291,7 @@
       h('button', { onclick: function () { go('fix'); }, text: '✏️ 更正資料' }),
       h('button', { onclick: function () { toBot('status'); }, text: '📋 回 bot 面板' }));
     show([top, h('div', { class: 'wrap' }, admCard(), todos, csHomeCard(), applyBlock(), h('h2', { text: '我的資料' }), tools,
-      h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }), shCard())]);
+      h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }), rtCard(), shCard())]);
   }
 
   // ── 補件 ──
@@ -1311,6 +1312,131 @@
       h('button', { class: 'btn light', text: '回首頁', onclick: function () { go('home'); } }))]);
   }
 
+  // ── 🎓 退休申請（wp_rt_…；守則第十八條，年滿 55 歲或年資滿 25 年的人才看得到）──
+  var rt = null, rf = null, rtDone = null, rtBusy = false;
+  function loadRt() {
+    return call('wp_rt_info').then(function (v) { rt = v && v.ok && v.show ? v : null; return rt; });
+  }
+  function rtCard() {
+    if (!rt) return null;
+    if (rt.mine) {
+      var m = rt.mine;
+      return h('div', { class: 'card' },
+        h('div', { class: 'label', text: '🎓 我的退休申請　' + m.no }),
+        h('div', { text: '預定退休日 ' + m.retire + '　最後工作日 ' + m.last }),
+        h('div', { class: 'muted', text: m.status === '審核中' ? '人事審核中，核准後 bot 會通知您。' : '已核准。請記得在退休日前另外填離職申請單，辦理工作移交和離職確認書。' }),
+        m.status === '審核中' ? h('button', { class: 'btn line', text: '撤回申請', onclick: function (e) { rtCancel(e.target, m.no); } }) : null);
+    }
+    return h('button', { class: 'btn line', style: 'width:100%', text: '🎓 退休申請' + (rt.test ? '（測試）' : ''), onclick: function () { rtOpen(); } });
+  }
+  function rtCancel(btn, no) {
+    if (rtBusy) return;
+    var q = '確定要撤回退休申請 ' + no + '？';
+    var go2 = function (yes) { if (yes) rtCancelGo(btn, no); };
+    try { if (tg && tg.showConfirm) return tg.showConfirm(q, go2); } catch (e) {}
+    go2(window.confirm ? confirm(q) : true);
+  }
+  function rtCancelGo(btn, no) {
+    rtBusy = true; btn.disabled = true; btn.textContent = '撤回中…';
+    call('wp_rt_cancel', { no: no }).then(function (v) {
+      rtBusy = false;
+      if (!v || !v.ok) { btn.disabled = false; btn.textContent = '撤回申請'; return alertMsg((v && v.error) || '沒有撤回，請再試一次'); }
+      loadRt().then(function () { render(); });
+    });
+  }
+  function rtLastDefault(iso) {   // 預設：退休日前一個工作日
+    var p = iso.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2]);
+    do { d.setDate(d.getDate() - 1); } while (d.getDay() === 0 || d.getDay() === 6);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function rtOpen() {
+    if (!rf) rf = { retire: '', last: '', lastTouched: false, phone: rt.phone || '', help: false, note: '', agree: false, mode: '',
+      nonce: String(Date.now()) + Math.random().toString(36).slice(2, 8) };
+    go('rt');
+  }
+  function renderRt() {
+    if (!rt) return go('home');
+    var info = h('div', { class: 'card' },
+      h('div', { class: 'label', text: '系統帶入（不用填）' }),
+      h('div', { text: '姓名：' + rt.name }),
+      h('div', { text: '公司／部門：' + [rt.company, rt.dept].filter(Boolean).join('　') }),
+      h('div', { text: '入職日期：' + (rt.hire || '（沒有登記）') + (rt.years ? '（年資 ' + rt.years + '）' : '') }),
+      h('div', { text: '出生日期：' + (rt.birth || '（沒有登記）') + (rt.age !== null && rt.age !== undefined && rt.age !== '' ? '（' + rt.age + ' 歲）' : '') }),
+      rt.test ? h('div', { class: 'tip', text: '🧪 測試：目前只有妳看得到，不檢查年齡和年資，紀錄會標「測試」。' }) : null,
+      rt.conds && rt.conds.length ? h('div', { class: 'tip', text: '✅ 您符合自請退休：' + rt.conds.join('、') + '（守則第十八條、勞基法第五十三條）' }) : null);
+    if (!rt.eligible) {
+      show([headBar('退休申請'), h('div', { class: 'wrap' }, info,
+        h('div', { class: 'card' }, h('div', { text: rt.missing ? '您的' + rt.missing + '沒有登記，請先找人事。' : '系統算的年資或年齡還不符合自請退休的條件（工作十五年以上年滿五十五歲、工作二十五年以上，或工作十年以上年滿六十歲）。' }),
+          h('div', { class: 'muted', text: '如有前公司年資可併計，請先找人事。' })),
+        h('button', { class: 'btn light', text: '回首頁', onclick: function () { go('home'); } }))]);
+      return;
+    }
+    var shortTip = h('div', { class: 'muted' });
+    var lastIn = h('input', { type: 'date', value: rf.last, min: rt.today, 'aria-label': '最後工作日', onchange: function (e) { rf.last = e.target.value; rf.lastTouched = true; } });
+    var drawShort = function () {
+      shortTip.textContent = rf.retire && rf.retire < rt.earliest ? '⚠️ 守則規定一個月前提出，這個日期未滿一個月。還是可以送出，會標「未滿一個月」，由人事決定。' : '守則規定一個月前提出（' + rt.earliest.replace(/-/g, '/') + ' 以後就滿一個月）。';
+    };
+    drawShort();
+    var retireIn = h('input', { type: 'date', value: rf.retire, min: rt.today, max: rt.latest, 'aria-label': '預定退休日', onchange: function (e) {
+      rf.retire = e.target.value; drawShort();
+      if (rf.retire && !rf.lastTouched) { rf.last = rtLastDefault(rf.retire); lastIn.value = rf.last; }
+      lastIn.max = rf.retire || '';
+    } });
+    var useSaved = !!rt.saved && rf.mode !== 'pad';
+    var pad = null, sigBox = h('div', { class: 'card' }, h('div', { class: 'label', text: '簽名' }));
+    if (useSaved) {
+      sigBox.appendChild(h('div', { class: 'saved' }, h('img', { src: rt.saved.img, alt: '您之前的簽名' }), h('div', { class: 'grow' }, h('b', { text: '用您 ' + rt.saved.day + ' 簽的簽名' }), h('div', { class: 'muted', text: '按送出才會蓋到申請單上' }))));
+      sigBox.appendChild(h('button', { class: 'btn line', text: '✍️ 重新簽名', onclick: function () { rf.mode = 'pad'; renderRt(); } }));
+    } else {
+      pad = sigPad();
+      sigBox.appendChild(h('div', { class: 'muted', text: '請在框框裡用手指簽名' }));
+      sigBox.appendChild(pad.el);
+      sigBox.appendChild(h('div', { class: 'grid2' }, h('button', { class: 'btn line', text: '重簽', onclick: function () { pad.reset(); } }),
+        rt.saved ? h('button', { class: 'btn line', text: '改用之前的簽名', onclick: function () { rf.mode = ''; renderRt(); } }) : h('span')));
+    }
+    var send = h('button', { class: 'btn', text: '送出退休申請', onclick: function () { rtSend(send, useSaved, pad); } });
+    var note = h('textarea', { placeholder: '例如：想在退休前把特休休完', maxlength: 500, 'aria-label': '備註', oninput: function (e) { rf.note = e.target.value; } });
+    note.value = rf.note;
+    show([headBar('退休申請'), h('div', { class: 'wrap' },
+      errBox(), info,
+      h('div', { class: 'card' },
+        h('div', { class: 'label', text: '預定退休日' }), retireIn, shortTip,
+        h('div', { class: 'label', text: '最後工作日' }), lastIn, h('div', { class: 'muted', text: '預設退休日前一個工作日，可以改。' })),
+      h('div', { class: 'card' },
+        h('div', { class: 'label', text: '退休後的聯絡電話' }),
+        h('input', { type: 'tel', value: rf.phone, maxlength: 30, 'aria-label': '退休後的聯絡電話', oninput: function (e) { rf.phone = e.target.value; } }),
+        h('label', { class: 'row' }, h('input', { type: 'checkbox', class: 'cb', checked: rf.help || null, onchange: function (e) { rf.help = e.target.checked; } }), '需要人事協助準備勞退、勞保老年給付的申請資料'),
+        h('div', { class: 'muted', text: '勞退（月領或一次領）和勞保老年給付都是本人向勞保局申請，公司可以幫您準備文件。' })),
+      h('div', { class: 'card' }, h('div', { class: 'label', text: '備註（可不填）' }), note),
+      h('label', { class: 'agree' }, h('input', { type: 'checkbox', class: 'cb', checked: rf.agree || null, onchange: function (e) { rf.agree = e.target.checked; } }),
+        h('span', { text: '我知道退休日前要另外填離職申請單，完成工作移交和離職確認書。' })),
+      sigBox, send)]);
+    if (pad) pad.reset();
+  }
+  function rtSend(btn, useSaved, pad) {
+    if (rtBusy) return;
+    var miss = !rf.retire ? '請選預定退休日。' : !rf.last ? '請選最後工作日。' : rf.last > rf.retire ? '最後工作日不能晚於退休日。' :
+      rf.phone.replace(/\D/g, '').length < 8 ? '請填退休後可以聯絡到您的電話。' : !rf.agree ? '請勾選「我知道退休日前要另外填離職申請單…」。' :
+      (!useSaved && !pad.ok()) ? '請先在框框裡簽名。' : '';
+    if (miss) return showErr(miss);
+    var body = { retire: rf.retire, last: rf.last, phone: rf.phone, help: rf.help, note: rf.note, agree: rf.agree, nonce: rf.nonce };
+    if (useSaved) body.saved = true; else body.sig = pad.png();
+    rtBusy = true; btn.disabled = true; btn.textContent = '送出中，請稍等…';
+    call('wp_rt_send', body).then(function (v) {
+      rtBusy = false;
+      if (!v || !v.ok) { btn.disabled = false; btn.textContent = '送出退休申請'; return showErr((v && v.error) || '沒有送出，請再試一次。'); }
+      rtDone = v; rf = null; loadRt(); go('rtok');
+    });
+  }
+  function renderRtOk() {
+    var d = rtDone || {};
+    show([headBar('已送出退休申請'), h('div', { class: 'wrap' },
+      h('div', { class: 'card', style: 'text-align:center' }, h('div', { class: 'muted', text: '申請編號' }), h('div', { class: 'big', text: d.no || '' }), h('div', { class: 'muted', text: '預定退休日 ' + (d.retire || '') })),
+      h('div', { class: 'card' }, h('div', { text: '已送給人事審核，核准或退回都會由 bot 私訊通知您。人事審核前，您可以在首頁撤回。' }),
+        d.short ? h('div', { class: 'muted', text: '這次未滿一個月提出，已標註給人事。' }) : null),
+      h('button', { class: 'btn light', text: '回首頁', onclick: function () { go('home'); } }))]);
+  }
+
   // ── 🛠 管理（wp_adm_…；只有你和「管理權限」分頁上的主管看得到）──
   var adm = null, admData = null, admFilter = '全部', admView = 'person', admBusy = {};
   function loadAdm() {
@@ -1502,6 +1628,9 @@
         if (api === 'wp_sh_info') return res({ ok: true, name: '王小明', dept: '辦公室', phone: '0912-345-678', email: 'wang@example.com', types: ['性騷擾', '職場霸凌', '客戶、廠商等外部人員', '不確定'], roles: ['同事', '主管', '客戶／廠商', '其他'], max: 5, today: '2026-12-29' });
         if (api === 'wp_sh_up') return res({ ok: true, tok: 'demo' + Math.random() });
         if (api === 'wp_sh_send') return res({ ok: true, no: '申2026-001', at: '12/29 09:32', accept: '1/12' });
+        if (api === 'wp_rt_info') return res({ ok: true, show: true, test: true, name: '王大明', company: '大葉園藝', dept: '倉庫', hire: '2011/08/01', birth: '1966/03/15', age: 60, years: '15 年 4 個月', conds: ['工作十五年以上，年滿五十五歲'], eligible: true, missing: '', today: '2026-12-29', earliest: '2027-01-29', latest: '2027-12-29', phone: '0912-345-678', saved: null, mine: null });
+        if (api === 'wp_rt_send') return res({ ok: true, no: '退2026-001', retire: p.retire.replace(/-/g, '/'), short: p.retire < '2027-01-29' });
+        if (api === 'wp_rt_cancel') return res({ ok: true });
         if (api === 'wp_adm_who') return res({ ok: true, admin: true, all: true });
         if (api === 'wp_adm_home') return res(demoAdm);
         if (api === 'wp_adm_nudge') return res({ ok: true, text: '已私訊' + p.name + '（範例）' });
