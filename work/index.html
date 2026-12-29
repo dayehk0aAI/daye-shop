@@ -60,7 +60,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const WD = '日一二三四五六';
 const KEY = 'pw-cache-' + (tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : 'x');
-let D = null, tab = 'mine', pick = [], REC = null, busy = false, stale = false, addOpen = false;
+let D = null, tab = 'mine', pick = [], REC = null, busy = false, stale = false, addOpen = false, QO = null, QS = {};
 // 打開就先畫上次的資料（存在這支手機），同時去後台拿最新的：員工不用等
 try { D = JSON.parse(localStorage.getItem(KEY) || 'null'); stale = !!D; } catch (e) {}
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, bad ? 5000 : 2500); }
@@ -69,7 +69,7 @@ async function api(action, p) {
   const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, initData: tg ? tg.initData : '' }, p || {})) });
   const j = await r.json(); if (!j.ok) throw new Error(j.error || '發生錯誤'); return j;
 }
-function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.stringify({ me: j.me, mine: j.mine, types: j.types, people: j.people, team: j.team, hours: j.hours, std: j.std })); } catch (e) {} }
+function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.stringify({ me: j.me, mine: j.mine, types: j.types, people: j.people, team: j.team, hours: j.hours, std: j.std, qc: j.qc, qcItems: j.qcItems })); } catch (e) {} }
 
 /* ---------- 時間 ---------- */
 const ts = s => { const m = String(s || '').match(/(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; };
@@ -173,6 +173,34 @@ function bossView() {
     '<div class="panel"><h2>排隊順序</h2>' + (queue || '<p class="note">沒有排著的工作。</p>') + '</div></aside></div>';
 }
 
+/* ---------- 質檢：要檢查的清單和檢查單（照原本「檢-」表單） ---------- */
+const QC_ENV = ['環境整齊、沒有飲料食物', '沒有穿拖鞋短褲', '有戴手套'];
+const QC_DEF = ['部件是否完整', '表面是否美觀（生鏽、破裂、缺料、髒污）', '部件是否到位、螺絲有無鬆脫'];
+function qcItemsFor(j) {
+  const L = (D.qcItems || []).filter(x => !x.key || String(j.what).indexOf(x.key) >= 0 || String(j.type) === x.key).map(x => x.item);
+  return L.length ? L : QC_DEF;
+}
+const qcTog = (k, on) => '<span class="row" style="gap:6px"><button class="pick' + (on ? ' on' : '') + '" data-qct="' + k + ':1">合格</button><button class="pick' + (!on ? ' on' : '') + '" data-qct="' + k + ':0">不合格</button></span>';
+function qcCard(j) {
+  const P = qcItemsFor(j), st = k => QS[k] !== false;
+  return '<div class="panel" style="border:2px solid var(--yelink)"><div class="row sb"><h2 style="margin:0">檢查單</h2><button class="b sm" data-qcclose>收起來</button></div>' +
+    '<p class="note">' + esc(j.type) + '　' + esc(j.what) + ' ・ 工作人員 ' + esc(j.who) + (j.done ? ' ・ 做了 ' + esc(j.done) + esc(j.unit) : '') + '</p>' +
+    (j.form ? '<p><a class="b sm" href="' + esc(j.form) + '" target="_blank" rel="noopener">看原本的質檢表（有照片）</a></p>' : '') +
+    '<div class="form"><input id="q_n" inputmode="decimal" placeholder="檢查數量"><input id="q_ok" inputmode="decimal" placeholder="合格數量">' +
+    '<h3 style="font-size:16px;margin:8px 0 0">產品檢查</h3>' + P.map((x, i) => '<div class="row sb"><span>' + esc(x) + '</span>' + qcTog('p' + i, st('p' + i)) + '</div>').join('') +
+    '<h3 style="font-size:16px;margin:8px 0 0">環境檢查</h3>' + QC_ENV.map((x, i) => '<div class="row sb"><span>' + esc(x) + '</span>' + qcTog('e' + i, st('e' + i)) + '</div>').join('') +
+    '<input id="q_memo" placeholder="備註（不合格的地方寫在這裡）"><button class="b pri" data-qcsubmit="' + esc(j.id) + '">送出檢查結果</button>' +
+    '<p class="note" style="margin:0">產品檢查都合格、合格數量等於檢查數量，結論就是合格；有一項不合格就是不合格。</p></div></div>';
+}
+function qcView() {
+  const L = D.qc || [], ready = L.filter(j => j.qcState === '待檢查' && j.state === '完成'), wait = L.filter(j => j.qcState === '待檢查' && j.state !== '完成'), done = L.filter(j => j.qcState && j.qcState !== '待檢查');
+  const row = (j, btn) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta"><span>' + esc(j.who) + '</span><span>' + esc(j.state) + (j.done ? ' ・ 做了 ' + esc(j.done) + esc(j.unit) : '') + '</span>' + (j.qcState !== '待檢查' ? '<span>' + esc(j.qcState) + '</span>' : '') + '</div></div>' + (btn ? '<div class="acts"><button class="b sm' + (btn === '檢查' ? ' pri' : '') + '" data-qcopen="' + esc(j.id) + '">' + btn + '</button></div>' : '') + '</div>';
+  const open = L.find(j => j.id === QO);
+  return (open ? qcCard(open) : '') + '<div class="panel"><h2>可以檢查了</h2>' + (ready.map(j => row(j, '檢查')).join('') || '<p class="note">還沒有做完等檢查的工作。</p>') + '</div>' +
+    '<div class="panel"><h2>還在做</h2>' + (wait.map(j => row(j, '先檢查')).join('') || '<p class="note">沒有</p>') + '</div>' +
+    (done.length ? '<div class="panel"><h2>今天檢查完的</h2>' + done.map(j => row(j, '')).join('') + '</div>' : '');
+}
+
 /* ---------- 我的紀錄（只有本人和他的主管看得到，按了才讀，不拖慢打開） ---------- */
 function recView() {
   if (!REC) return '<div class="panel"><h2>我的紀錄</h2><p class="note">評分、犯錯紀錄只有你和你的主管看得到。</p><button class="b" data-rec="">打開我的紀錄</button></div>';
@@ -187,11 +215,12 @@ function render() {
   const d = new Date();
   $('#ttl').textContent = '個人工作面板';
   $('#sub').textContent = (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）・' + D.me.name + (D.me.dept ? '・' + D.me.dept : '') + (stale ? '　更新中…' : '');
-  const tabs = [['mine', '今日']].concat(D.me.boss ? [['boss', '派工和進度']] : []).concat([['rec', '我的紀錄']]);
+  const qn = (D.qc || []).filter(j => j.qcState === '待檢查').length;
+  const tabs = [['mine', '今日']].concat((D.qc || []).length ? [['qc', '要檢查' + (qn ? '（' + qn + '）' : '')]] : []).concat(D.me.boss ? [['boss', '派工和進度']] : []).concat([['rec', '我的紀錄']]);
   if (!tabs.some(t => t[0] === tab)) tab = 'mine';
   const nav = $('#tabs'); nav.hidden = false; nav.innerHTML = tabs.map(t => '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('');
   const keep = {}; document.querySelectorAll('#app input[id],#app select[id]').forEach(el => keep[el.id] = el.value);   // 重畫時保留打到一半的字
-  $('#app').innerHTML = tab === 'boss' ? bossView() : tab === 'rec' ? recView() : mineView();
+  $('#app').innerHTML = tab === 'boss' ? bossView() : tab === 'rec' ? recView() : tab === 'qc' ? qcView() : mineView();
   Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (el && keep[id] !== '') el.value = keep[id]; });
   stdHint();
 }
@@ -224,10 +253,14 @@ document.addEventListener('click', async e => {
   if (d.who) { pick = pick.includes(d.who) ? pick.filter(x => x !== d.who) : pick.concat([d.who]); render(); return; }
   if ('recclose' in d) { REC = null; render(); return; }
   if ('addtoggle' in d) { addOpen = !addOpen; render(); return; }
-  if (!d.start && !d.pause && !d.undo && !('selfadd' in d) && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
+  if (d.qcopen) { QO = d.qcopen; QS = {}; const j = (D.qc || []).find(x => x.id === QO); render(); const n = $('#q_n'), ok = $('#q_ok'); if (j && n && !n.value) n.value = j.done || ''; if (j && ok && !ok.value) ok.value = j.done || ''; window.scrollTo(0, 0); return; }
+  if ('qcclose' in d) { QO = null; render(); return; }
+  if (d.qct) { const [k, v] = d.qct.split(':'); QS[k] = v === '1'; render(); return; }
+  if (!d.start && !d.pause && !d.undo && !('selfadd' in d) && !d.qcsubmit && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
   busy = true; t.disabled = true;
   try {
     if (d.start) { save(await api('start', { id: d.start })); toast('開始計時'); }
+    else if (d.qcsubmit) { const j = (D.qc || []).find(x => x.id === d.qcsubmit), P = qcItemsFor(j); save(await api('qc', { id: d.qcsubmit, n: $('#q_n').value, ok: $('#q_ok').value, memo: $('#q_memo').value, items: P.map((x, i) => ({ item: x, ok: QS['p' + i] !== false })), env: QC_ENV.map((x, i) => ({ item: x, ok: QS['e' + i] !== false })) })); QO = null; QS = {}; ['q_n', 'q_ok', 'q_memo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); render(); toast('檢查結果記下了'); }
     else if ('selfadd' in d) { save(await api('selfadd', { type: $('#s_type').value, what: $('#s_what').value, qty: $('#s_qty').value })); addOpen = false; toast('加好了，在接下來的清單裡'); }
     else if (d.undo) { save(await api('undo', { id: d.undo })); toast('拿回來了，按繼續就接著做'); }
     else if (d.pause) { save(await api('pause', { id: d.pause })); toast('暫停了，按繼續再接著算'); }
