@@ -40,6 +40,7 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
 @media(max-width:600px){.who{grid-template-columns:minmax(0,1fr)}}
 .mini{width:110px;margin-top:6px}.mini svg{width:100%;height:auto;display:block}
 .strip{position:relative;height:44px;border-radius:8px;background:var(--soft)}.strip .blk{position:absolute;top:6px;bottom:16px;border-radius:3px;opacity:.92}.strip .now{position:absolute;top:2px;bottom:14px;width:2px;background:var(--bad)}.strip .tk{position:absolute;bottom:0;font-size:11px;color:var(--mut);transform:translateX(-50%)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stat .v{font-size:28px;font-weight:800;line-height:1.1}.stat .l{font-size:13px;color:var(--mut)}
 .form{display:grid;gap:10px}.form input,.form select{width:100%}
 .pick{font:inherit;font-size:14px;font-weight:700;border:1.5px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--mut);background:var(--bg);min-height:36px}.pick.on{border-color:var(--yelink);color:var(--yelink);background:var(--yel)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:9}.toast.bad{background:var(--bad);color:#fff}
@@ -59,7 +60,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const WD = '日一二三四五六';
 const KEY = 'pw-cache-' + (tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : 'x');
-let D = null, tab = 'mine', pick = [], REC = null, busy = false, stale = false;
+let D = null, tab = 'mine', pick = [], REC = null, busy = false, stale = false, addOpen = false;
 // 打開就先畫上次的資料（存在這支手機），同時去後台拿最新的：員工不用等
 try { D = JSON.parse(localStorage.getItem(KEY) || 'null'); stale = !!D; } catch (e) {}
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, bad ? 5000 : 2500); }
@@ -68,7 +69,7 @@ async function api(action, p) {
   const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, initData: tg ? tg.initData : '' }, p || {})) });
   const j = await r.json(); if (!j.ok) throw new Error(j.error || '發生錯誤'); return j;
 }
-function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.stringify({ me: j.me, mine: j.mine, types: j.types, people: j.people, team: j.team })); } catch (e) {} }
+function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.stringify({ me: j.me, mine: j.mine, types: j.types, people: j.people, team: j.team, hours: j.hours })); } catch (e) {} }
 
 /* ---------- 時間 ---------- */
 const ts = s => { const m = String(s || '').match(/(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; };
@@ -138,6 +139,12 @@ function mineView() {
   h += '<div class="panel"><div class="row sb"><h2>接下來（照順序）</h2><span class="note num" style="margin:0">完成 ' + done.length + '/' + D.mine.length + '</span></div>' +
     (rest.length ? rest.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta"><span>' + (j.state === '暫停' ? '已暫停 ・ 已做 ' + fmtMin(spentMin(j)) : esc(j.by) + ' 派的') + '</span>' + (j.qty ? '<span class="num">要做 ' + esc(j.qty) + esc(j.unit) + '</span>' : '') + '</div></div><div class="acts">' + (!run && i === 0 ? '' : '') + '</div></div>').join('') : '<p class="note">後面沒有排工作了。</p>') +
     done.map(j => '<div class="item done"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta num"><span>做了 ' + esc(j.done) + esc(j.unit) + '</span><span>實際 ' + fmtMin(spentMin(j)) + ' ・ ' + esc(hm(j.start)) + '–' + esc(hm(j.end)) + (j.segs && j.segs.length > 1 ? '（分 ' + j.segs.length + ' 段）' : '') + '</span></div></div><div class="acts"><button class="b sm" data-undo="' + esc(j.id) + '">回去做</button></div></div>').join('') + '</div>';
+  // 有在工作的累積時數：今天（照時段即時算）、本月（後台算到上次更新，加上今天新增的）
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const todayMin = D.mine.reduce((a, j) => a + segsOf(j).filter(sg => sg[0] >= d0.getTime()).reduce((x, sg) => x + Math.max(0, sg[1] - sg[0]), 0) / 60000, 0);
+  const H = D.hours || { today: 0, month: 0 }, monthMin = Math.max(H.month, H.month - H.today + todayMin);
+  h += '<div class="panel"><h2>有在工作的時數</h2><div class="stats"><div class="stat"><div class="v num" id="hToday">' + fmtMin(todayMin) + '</div><div class="l">今天累積</div></div><div class="stat"><div class="v num">' + fmtMin(monthMin) + '</div><div class="l">' + (d0.getMonth() + 1) + ' 月累積</div></div></div><p class="note">只算按「開始」到「暫停」或「完成」的時間，暫停的時間不算。</p></div>';
+  h += '<div class="panel"><div class="row sb"><h2 style="margin:0">自己加一件工作</h2><button class="b sm" data-addtoggle>' + (addOpen ? '收起來' : '＋ 新增') + '</button></div>' + (addOpen ? '<div class="form" style="margin-top:10px"><select id="s_type" aria-label="工作類型">' + (D.types || []).map(t => '<option>' + esc(t.type) + '</option>').join('') + '</select><input id="s_what" placeholder="做什麼，例如 整理倉庫 B 區"><input id="s_qty" inputmode="decimal" placeholder="要做多少（可以不填）"><button class="b pri" data-selfadd>加進我的工作</button><p class="note" style="margin:0">主管沒派、臨時要做的工作加在這裡，主管看得到。</p></div>' : '') + '</div>';
   const E = effOf(D.mine);
   h += '<div class="panel"><h2>今日效率</h2><div class="eff"><div>' + gauge(E.score) + '</div><div>' + effBar('標準時間達成率', E.S, E.S === null ? '工作類型填了標準工時才會算' : '') + effBar('派工完成率', E.P) + '</div></div></div>';
   return h;
@@ -189,6 +196,7 @@ async function load() { render(); try { save(await api('load')); render(); } cat
 setInterval(() => {
   if (!D) return;
   const run = D.mine.find(j => j.state === '進行中'), c = $('#clock'); if (c && run) c.textContent = fmtClock(spentMin(run) * 60000);
+  const ht = $('#hToday'); if (ht && run) { const d0 = new Date(); d0.setHours(0, 0, 0, 0); ht.textContent = fmtMin(D.mine.reduce((x, j) => x + segsOf(j).filter(sg => sg[0] >= d0.getTime()).reduce((y, sg) => y + Math.max(0, sg[1] - sg[0]), 0) / 60000, 0)); }
   const n = new Date(), H = $('#hh');
   if (H) { H.setAttribute('transform', 'rotate(' + ((n.getHours() % 12) + n.getMinutes() / 60) * 30 + ' 150 150)'); $('#mh').setAttribute('transform', 'rotate(' + (n.getMinutes() + n.getSeconds() / 60) * 6 + ' 150 150)'); $('#sh').setAttribute('transform', 'rotate(' + n.getSeconds() * 6 + ' 150 150)'); }
 }, 1000);
@@ -197,10 +205,12 @@ document.addEventListener('click', async e => {
   if (d.tab) { tab = d.tab; render(); return; }
   if (d.who) { pick = pick.includes(d.who) ? pick.filter(x => x !== d.who) : pick.concat([d.who]); render(); return; }
   if ('recclose' in d) { REC = null; render(); return; }
-  if (!d.start && !d.pause && !d.undo && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
+  if ('addtoggle' in d) { addOpen = !addOpen; render(); return; }
+  if (!d.start && !d.pause && !d.undo && !('selfadd' in d) && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
   busy = true; t.disabled = true;
   try {
     if (d.start) { save(await api('start', { id: d.start })); toast('開始計時'); }
+    else if ('selfadd' in d) { save(await api('selfadd', { type: $('#s_type').value, what: $('#s_what').value, qty: $('#s_qty').value })); addOpen = false; toast('加好了，在接下來的清單裡'); }
     else if (d.undo) { save(await api('undo', { id: d.undo })); toast('拿回來了，按繼續就接著做'); }
     else if (d.pause) { save(await api('pause', { id: d.pause })); toast('暫停了，按繼續再接著算'); }
     else if (d.finish) { save(await api('finish', { id: d.finish, done: ($('#n_run') || {}).value || '' })); toast('記下完成了，下一件在上面'); }
