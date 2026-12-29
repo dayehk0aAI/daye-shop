@@ -137,7 +137,7 @@ function mineView() {
   const rest = run ? next : next.slice(1);
   h += '<div class="panel"><div class="row sb"><h2>接下來（照順序）</h2><span class="note num" style="margin:0">完成 ' + done.length + '/' + D.mine.length + '</span></div>' +
     (rest.length ? rest.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta"><span>' + (j.state === '暫停' ? '已暫停 ・ 已做 ' + fmtMin(spentMin(j)) : esc(j.by) + ' 派的') + '</span>' + (j.qty ? '<span class="num">要做 ' + esc(j.qty) + esc(j.unit) + '</span>' : '') + '</div></div><div class="acts">' + (!run && i === 0 ? '' : '') + '</div></div>').join('') : '<p class="note">後面沒有排工作了。</p>') +
-    done.map(j => '<div class="item done"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta num"><span>做了 ' + esc(j.done) + esc(j.unit) + '</span><span>實際 ' + fmtMin(spentMin(j)) + ' ・ ' + esc(hm(j.start)) + '–' + esc(hm(j.end)) + (j.segs && j.segs.length > 1 ? '（分 ' + j.segs.length + ' 段）' : '') + '</span></div></div><div class="acts"></div></div>').join('') + '</div>';
+    done.map(j => '<div class="item done"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta num"><span>做了 ' + esc(j.done) + esc(j.unit) + '</span><span>實際 ' + fmtMin(spentMin(j)) + ' ・ ' + esc(hm(j.start)) + '–' + esc(hm(j.end)) + (j.segs && j.segs.length > 1 ? '（分 ' + j.segs.length + ' 段）' : '') + '</span></div></div><div class="acts"><button class="b sm" data-undo="' + esc(j.id) + '">回去做</button></div></div>').join('') + '</div>';
   const E = effOf(D.mine);
   h += '<div class="panel"><h2>今日效率</h2><div class="eff"><div>' + gauge(E.score) + '</div><div>' + effBar('標準時間達成率', E.S, E.S === null ? '工作類型填了標準工時才會算' : '') + effBar('派工完成率', E.P) + '</div></div></div>';
   return h;
@@ -197,10 +197,11 @@ document.addEventListener('click', async e => {
   if (d.tab) { tab = d.tab; render(); return; }
   if (d.who) { pick = pick.includes(d.who) ? pick.filter(x => x !== d.who) : pick.concat([d.who]); render(); return; }
   if ('recclose' in d) { REC = null; render(); return; }
-  if (!d.start && !d.pause && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
+  if (!d.start && !d.pause && !d.undo && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
   busy = true; t.disabled = true;
   try {
     if (d.start) { save(await api('start', { id: d.start })); toast('開始計時'); }
+    else if (d.undo) { save(await api('undo', { id: d.undo })); toast('拿回來了，按繼續就接著做'); }
     else if (d.pause) { save(await api('pause', { id: d.pause })); toast('暫停了，按繼續再接著算'); }
     else if (d.finish) { save(await api('finish', { id: d.finish, done: ($('#n_run') || {}).value || '' })); toast('記下完成了，下一件在上面'); }
     else if ('assign' in d) { save(await api('assign', { type: $('#a_type').value, what: $('#a_what').value, qty: $('#a_qty').value, people: pick })); pick = []; toast('派出去了'); }
