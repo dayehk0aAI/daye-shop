@@ -69,7 +69,7 @@ async function api(action, p) {
   const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, initData: tg ? tg.initData : '' }, p || {})) });
   const j = await r.json(); if (!j.ok) throw new Error(j.error || '發生錯誤'); return j;
 }
-function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.stringify({ me: j.me, mine: j.mine, types: j.types, people: j.people, team: j.team, hours: j.hours, std: j.std, qc: j.qc, qcItems: j.qcItems })); } catch (e) {} }
+function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.stringify({ me: j.me, mine: j.mine, types: j.types, people: j.people, team: j.team, hours: j.hours, std: j.std, qc: j.qc, qcItems: j.qcItems, joinable: j.joinable })); } catch (e) {} }
 
 /* ---------- 時間 ---------- */
 const ts = s => { const m = String(s || '').match(/(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; };
@@ -129,15 +129,17 @@ function effOf(jobs) {
 function mineView() {
   const run = D.mine.find(j => j.state === '進行中'), paused = D.mine.filter(j => j.state === '暫停'), next = D.mine.filter(j => j.state === '暫停' || j.state === '未開始'), done = D.mine.filter(j => j.state === '完成');
   let h = '';
-  if (run) h += '<div class="slab"><div><div class="t">正在做 ・ ' + esc(run.type) + '</div><div class="n">' + esc(run.what) + '</div><div class="t num">' + (run.qty ? '要做 ' + esc(run.qty) + esc(run.unit) + (run.std > 0 ? '（標準約 ' + fmtMin(run.std * Number(run.qty) / 60) + '）' : '') + ' ・ ' : '') + '開始 ' + esc(hm(run.start)) + '</div></div><div class="clock num" id="clock">' + fmtClock(spentMin(run) * 60000) + '</div>' +
+  if (run) h += '<div class="slab"><div><div class="t">正在做 ・ ' + esc(run.type) + '</div><div class="n">' + esc(run.what) + '</div>' + grpLine(run) + '<div class="t num">' + (run.qty ? '要做 ' + esc(run.qty) + esc(run.unit) + (run.std > 0 ? '（標準約 ' + fmtMin(run.std * Number(run.qty) / 60) + '）' : '') + ' ・ ' : '') + '開始 ' + esc(hm(run.start)) + '</div></div><div class="clock num" id="clock">' + fmtClock(spentMin(run) * 60000) + '</div>' +
     '<div class="sacts"><button class="b" data-pause="' + esc(run.id) + '">暫停</button><input id="n_run" inputmode="decimal" placeholder="做了多少" aria-label="做了多少"><span class="t">' + esc(run.unit || '') + '</span><button class="b pri" data-finish="' + esc(run.id) + '">完成</button></div></div>';
-  else if (paused.length) { const p = paused[0]; h += '<div class="slab idle"><div><div class="t">已暫停 ・ ' + esc(p.type) + '</div><div class="n">' + esc(p.what) + '</div><div class="t num" style="font-weight:400">已做 ' + fmtMin(spentMin(p)) + (p.qty ? ' ・ 要做 ' + esc(p.qty) + esc(p.unit) : '') + '</div></div><div class="clock num" style="color:var(--mut)">' + fmtClock(spentMin(p) * 60000) + '</div><div class="sacts"><button class="b pri" data-start="' + esc(p.id) + '">繼續</button></div></div>'; }
-  else if (next.length) h += '<div class="slab idle"><div><div class="t">下一件 ・ ' + esc(next[0].type) + '</div><div class="n">' + esc(next[0].what) + '</div><div class="t" style="font-weight:400">' + esc(next[0].by) + ' 派的' + (next[0].qty ? ' ・ 要做 ' + esc(next[0].qty) + esc(next[0].unit) : '') + '</div></div><div class="clock num" style="color:var(--mut)">--:--:--</div><div class="sacts"><button class="b pri" data-start="' + esc(next[0].id) + '">開始</button></div></div>';
+  else if (paused.length) { const p = paused[0]; h += '<div class="slab idle"><div><div class="t">已暫停 ・ ' + esc(p.type) + '</div><div class="n">' + esc(p.what) + '</div>' + grpLine(p) + '<div class="t num" style="font-weight:400">已做 ' + fmtMin(spentMin(p)) + (p.qty ? ' ・ 要做 ' + esc(p.qty) + esc(p.unit) : '') + '</div></div><div class="clock num" style="color:var(--mut)">' + fmtClock(spentMin(p) * 60000) + '</div><div class="sacts"><button class="b pri" data-start="' + esc(p.id) + '">繼續</button></div></div>'; }
+  else if (next.length) h += '<div class="slab idle"><div><div class="t">下一件 ・ ' + esc(next[0].type) + '</div><div class="n">' + esc(next[0].what) + '</div>' + grpLine(next[0]) + '<div class="t" style="font-weight:400">' + esc(next[0].by) + ' 派的' + (next[0].qty ? ' ・ 要做 ' + esc(next[0].qty) + esc(next[0].unit) : '') + '</div></div><div class="clock num" style="color:var(--mut)">--:--:--</div><div class="sacts"><button class="b pri" data-start="' + esc(next[0].id) + '">開始</button></div></div>';
   else h += '<div class="slab idle"><div><div class="n">今天沒有派給你的工作</div></div><div class="clock num" style="color:var(--mut)">--:--:--</div></div>';
+  const JN = D.joinable || [];
+  if (JN.length) h += '<div class="panel"><h2>可以加入一起做</h2>' + JN.map(g => '<div class="item"><span class="bar" style="background:' + color(g.type) + '"></span><div><div class="nm">' + esc(g.type) + '　' + esc(g.what) + '</div><div class="meta"><span>👥 ' + esc(g.who.map(w => w.name).join('、')) + '</span><span class="num">大家一共 ' + g.done + (g.qty ? '/' + esc(g.qty) : '') + esc(g.unit) + '</span></div></div><div class="acts"><button class="b sm pri" data-join="' + esc(g.g) + '">加入</button></div></div>').join('') + '<p class="note" style="margin:0">按加入就幫你開一件同樣的工作，馬上開始算你的時間，數量跟大家算在一起。</p></div>';
   h += '<div class="clockbox">' + clockSvg(D.mine) + '</div>' + legend();
   const rest = run ? next : next.slice(1);
   h += '<div class="panel"><div class="row sb"><h2>接下來（照順序）</h2><span class="note num" style="margin:0">完成 ' + done.length + '/' + D.mine.length + '</span></div>' +
-    (rest.length ? rest.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta"><span>' + (j.state === '暫停' ? '已暫停 ・ 已做 ' + fmtMin(spentMin(j)) : esc(j.by) + ' 派的') + '</span>' + (j.qty ? '<span class="num">要做 ' + esc(j.qty) + esc(j.unit) + '</span>' : '') + '</div></div><div class="acts">' + (!run && i === 0 ? '' : '') + '</div></div>').join('') : '<p class="note">後面沒有排工作了。</p>') +
+    (rest.length ? rest.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div>' + grpLine(j) + '<div class="meta"><span>' + (j.state === '暫停' ? '已暫停 ・ 已做 ' + fmtMin(spentMin(j)) : esc(j.by) + ' 派的') + '</span>' + (j.qty ? '<span class="num">要做 ' + esc(j.qty) + esc(j.unit) + '</span>' : '') + '</div></div><div class="acts">' + (!run && i === 0 ? '' : '') + '</div></div>').join('') : '<p class="note">後面沒有排工作了。</p>') +
     done.map(j => '<div class="item done"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta num"><span>做了 ' + esc(j.done) + esc(j.unit) + '</span>' + (j.std > 0 && Number(j.done) > 0 ? '<span>標準 ' + fmtMin(j.std * Number(j.done) / 60) + '</span>' : '') + '<span>實際 ' + fmtMin(spentMin(j)) + ' ・ ' + esc(hm(j.start)) + '–' + esc(hm(j.end)) + (j.segs && j.segs.length > 1 ? '（分 ' + j.segs.length + ' 段）' : '') + '</span></div></div><div class="acts"><button class="b sm" data-undo="' + esc(j.id) + '">回去做</button></div></div>').join('') + '</div>';
   // 有在工作的累積時數：今天（照時段即時算）、本月（後台算到上次更新，加上今天新增的）
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
@@ -168,11 +170,13 @@ function bossView() {
   }).join('');
   const queue = names.map(n => { const q = team.filter(j => j.who === n && j.state !== '完成'); return q.length ? '<h3 style="margin:12px 0 4px;font-size:16px">' + esc(n) + '</h3>' + q.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta">' + (j.state === '進行中' ? '進行中' : j.state === '暫停' ? '暫停中' : '排第 ' + (i + 1)) + '</div></div><div class="acts">' + (j.state === '未開始' && i > 0 ? '<button class="b sm" data-top="' + esc(j.id) + '">拉到最前</button>' : '') + '</div></div>').join('') : ''; }).join('');
   return '<div class="grid2"><section class="panel"><h2>現在每個人在做什麼</h2>' + legend() + '<div>' + (rows || '<p class="note">你管的名單裡還沒有人。</p>') + '</div></section><aside>' +
-    '<div class="panel"><h2>派一件工作</h2><div class="form">' + stdSelect() + '<select id="a_type" aria-label="工作類型">' + (D.types || []).map(t => '<option>' + esc(t.type) + '</option>').join('') + '</select><input id="a_what" placeholder="內容，例如 修枝剪 → 倉庫 B"><input id="a_qty" inputmode="decimal" placeholder="要做多少"><p class="note" id="a_stdhint" style="margin:0"></p>' +
+    '<div class="panel"><h2>派一件工作</h2><div class="form">' + stdSelect() + '<select id="a_type" aria-label="工作類型">' + (D.types || []).map(t => '<option>' + esc(t.type) + '</option>').join('') + '</select><input id="a_what" placeholder="內容，例如 修枝剪 → 倉庫 B"><input id="a_qty" inputmode="decimal" placeholder="要做多少"><label class="row" style="gap:8px;font-size:15px"><input type="checkbox" id="a_grp" style="width:22px;height:22px">多人一起做（數量算一起，別人也可以加入）</label><p class="note" id="a_stdhint" style="margin:0"></p>' +
     '<div class="row">' + (D.people || []).map(p => '<button class="pick' + (pick.includes(p.name) ? ' on' : '') + '" data-who="' + esc(p.name) + '">' + esc(p.name) + '</button>').join('') + '</div><button class="b pri" data-assign>派出去</button></div></div>' +
     '<div class="panel"><h2>排隊順序</h2>' + (queue || '<p class="note">沒有排著的工作。</p>') + '</div></aside></div>';
 }
 
+/* 多人一起做：顯示一起做的人和大家一共做了多少 */
+const grpLine = j => j.grp && j.gWho ? '<div class="t" style="font-weight:400">👥 ' + esc(j.gWho.map(w => w.name + (w.state === '進行中' ? '▶' : w.state === '完成' ? '✓' : '')).join('、')) + ' ・ 大家一共 ' + (j.gDone || 0) + (j.qty ? '/' + esc(j.qty) : '') + esc(j.unit || '') + '</div>' : '';
 /* ---------- 質檢：要檢查的清單和檢查單（照原本「檢-」表單） ---------- */
 const QC_ENV = ['環境整齊、沒有飲料食物', '沒有穿拖鞋短褲', '有戴手套'];
 const QC_DEF = ['部件是否完整', '表面是否美觀（生鏽、破裂、缺料、髒污）', '部件是否到位、螺絲有無鬆脫'];
@@ -219,9 +223,9 @@ function render() {
   const tabs = [['mine', '今日']].concat((D.qc || []).length ? [['qc', '要檢查' + (qn ? '（' + qn + '）' : '')]] : []).concat(D.me.boss ? [['boss', '派工和進度']] : []).concat([['rec', '我的紀錄']]);
   if (!tabs.some(t => t[0] === tab)) tab = 'mine';
   const nav = $('#tabs'); nav.hidden = false; nav.innerHTML = tabs.map(t => '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('');
-  const keep = {}; document.querySelectorAll('#app input[id],#app select[id]').forEach(el => keep[el.id] = el.value);   // 重畫時保留打到一半的字
+  const keep = {}; document.querySelectorAll('#app input[id],#app select[id]').forEach(el => keep[el.id] = el.type === 'checkbox' ? el.checked : el.value);   // 重畫時保留打到一半的字
   $('#app').innerHTML = tab === 'boss' ? bossView() : tab === 'rec' ? recView() : tab === 'qc' ? qcView() : mineView();
-  Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (el && keep[id] !== '') el.value = keep[id]; });
+  Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (!el) return; if (el.type === 'checkbox') el.checked = keep[id]; else if (keep[id] !== '') el.value = keep[id]; });
   stdHint();
 }
 async function load() { render(); try { save(await api('load')); render(); } catch (e) { $('#sub').textContent = (D ? '更新失敗：' : '') + e.message; } }
@@ -256,16 +260,17 @@ document.addEventListener('click', async e => {
   if (d.qcopen) { QO = d.qcopen; QS = {}; const j = (D.qc || []).find(x => x.id === QO); render(); const n = $('#q_n'), ok = $('#q_ok'); if (j && n && !n.value) n.value = j.done || ''; if (j && ok && !ok.value) ok.value = j.done || ''; window.scrollTo(0, 0); return; }
   if ('qcclose' in d) { QO = null; render(); return; }
   if (d.qct) { const [k, v] = d.qct.split(':'); QS[k] = v === '1'; render(); return; }
-  if (!d.start && !d.pause && !d.undo && !('selfadd' in d) && !d.qcsubmit && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
+  if (!d.start && !d.pause && !d.undo && !('selfadd' in d) && !d.qcsubmit && !d.join && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
   busy = true; t.disabled = true;
   try {
     if (d.start) { save(await api('start', { id: d.start })); toast('開始計時'); }
+    else if (d.join) { save(await api('join', { g: d.join })); toast('加入了，開始算你的時間'); }
     else if (d.qcsubmit) { const j = (D.qc || []).find(x => x.id === d.qcsubmit), P = qcItemsFor(j); save(await api('qc', { id: d.qcsubmit, n: $('#q_n').value, ok: $('#q_ok').value, memo: $('#q_memo').value, items: P.map((x, i) => ({ item: x, ok: QS['p' + i] !== false })), env: QC_ENV.map((x, i) => ({ item: x, ok: QS['e' + i] !== false })) })); QO = null; QS = {}; ['q_n', 'q_ok', 'q_memo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); render(); toast('檢查結果記下了'); }
     else if ('selfadd' in d) { save(await api('selfadd', { type: $('#s_type').value, what: $('#s_what').value, qty: $('#s_qty').value })); addOpen = false; toast('加好了，在接下來的清單裡'); }
     else if (d.undo) { save(await api('undo', { id: d.undo })); toast('拿回來了，按繼續就接著做'); }
     else if (d.pause) { save(await api('pause', { id: d.pause })); toast('暫停了，按繼續再接著算'); }
     else if (d.finish) { save(await api('finish', { id: d.finish, done: ($('#n_run') || {}).value || '' })); toast('記下完成了，下一件在上面'); }
-    else if ('assign' in d) { save(await api('assign', { type: $('#a_type').value, what: $('#a_what').value, qty: $('#a_qty').value, std: ($('#a_std') || {}).value || '', people: pick })); pick = []; ['a_std', 'a_what', 'a_qty'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); render(); toast('派出去了'); }
+    else if ('assign' in d) { save(await api('assign', { type: $('#a_type').value, what: $('#a_what').value, qty: $('#a_qty').value, std: ($('#a_std') || {}).value || '', group: !!($('#a_grp') || {}).checked, people: pick })); pick = []; ['a_std', 'a_what', 'a_qty'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); if ($('#a_grp')) $('#a_grp').checked = false; render(); toast('派出去了'); }
     else if (d.top) { save(await api('top', { id: d.top })); toast('拉到最前了'); }
     else { REC = (await api('records', { who: d.rec })).rec; tab = 'rec'; }
     render();
