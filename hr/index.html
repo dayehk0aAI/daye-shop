@@ -661,12 +661,25 @@
       if (!String(lf.place || '').trim()) return '請填地點';
       if (!String(lf.reason || '').trim()) return '請填事由';
       if (!String(lf.vehicle === '其他' ? lf.vother : lf.vehicle || '').trim()) return '請選交通工具';
+      if (lvInfo.feeAsk) { var fm = lvFeeMissing(); if (fm) return fm; }
       return '';
     }
     if (!lf.start || !lf.end) return '請選時段';
     if (F === 'gen' && !String(lf.reason || '').trim()) return I.reasons && I.reasons.length ? '請選和往生者的關係' : '請填原因';
     return '';
   }
+
+  // 💰 預計費用（附件五之二：申請時列交通、住宿、膳食、其他）：後端有給 feeAsk 才顯示
+  var LV_FEE_ITEMS = [['car', '交通費（油資／車資）'], ['toll', '過路費／停車費'], ['hotel', '住宿費'], ['meal', '膳雜費'], ['other', '其他']];
+  function lvFeeCar() { var I = lvInfo; return !!(lf.vehicle && (I.feeNone || []).indexOf(lf.vehicle) < 0); }
+  function lvFeeVal(k) { var v = String((lf.fees || {})[k] == null ? '' : lf.fees[k]).trim(); return v; }
+  function lvFeeMissing() {
+    if (lvFeeCar() && lvFeeVal('car') === '') return '請填預計交通費（沒有就填 0）';
+    for (var i = 0; i < LV_FEE_ITEMS.length; i++) { var v = lvFeeVal(LV_FEE_ITEMS[i][0]); if (v !== '' && !/^\d{1,5}$/.test(v)) return LV_FEE_ITEMS[i][1] + '請填整數'; }
+    if (Number(lvFeeVal('other') || 0) > 0 && !String((lf.fees || {}).onote || '').trim()) return '請寫其他費用是什麼';
+    return '';
+  }
+  function lvFeeSum() { var t = 0; LV_FEE_ITEMS.forEach(function (x) { if (x[0] !== 'car' || lvFeeCar()) t += Number(lvFeeVal(x[0])) || 0; }); return t; }
 
   function renderLv() {
     if (lvDone) return renderLvDone();
@@ -738,6 +751,20 @@
       wrap.appendChild(field('事由', h('input', { 'aria-label': '事由', placeholder: '例：送貨、跑銀行、拜訪客戶', maxlength: '200', value: lf.reason || '', oninput: function (e) { lf.reason = e.target.value; upd(); } })));
       wrap.appendChild(field('交通工具', [chipBtns(I.vehicles.concat(['其他']), lf.vehicle, function (v) { lf.vehicle = v; rer(); }),
         lf.vehicle === '其他' ? h('input', { 'aria-label': '其他交通工具', placeholder: '請打交通工具', maxlength: '50', value: lf.vother || '', oninput: function (e) { lf.vother = e.target.value; upd(); } }) : null]));
+      if (I.feeAsk) {
+        lf.fees = lf.fees || {};
+        var sumEl = h('div', { class: 'muted' });
+        var showSum = function () { sumEl.textContent = '預計合計 ' + lvFeeSum() + ' 元'; };
+        var feeRow = function (k, label) {
+          return h('div', null, h('div', { class: 'muted', text: label }), h('input', { 'aria-label': label, type: 'number', inputmode: 'numeric', min: '0', max: '99999', step: '1', placeholder: '0', value: lf.fees[k] || '',
+            oninput: function (e) { var had = Number(lvFeeVal('other') || 0) > 0; lf.fees[k] = e.target.value; showSum(); upd(); if (k === 'other' && had !== (Number(lvFeeVal('other') || 0) > 0)) { rer(); var el = document.querySelector('input[aria-label="其他"]'); if (el) { el.focus(); var n = el.value.length; try { el.setSelectionRange(n, n); } catch (x) {} } } } }));
+        };
+        var rows = LV_FEE_ITEMS.filter(function (x) { return x[0] !== 'car' || lvFeeCar(); }).map(function (x) { return feeRow(x[0], x[1]); });
+        if (Number(lvFeeVal('other') || 0) > 0) rows.push(h('input', { 'aria-label': '其他費用是什麼', placeholder: '其他費用是什麼（例：行李託運）', maxlength: '50', value: lf.fees.onote || '', oninput: function (e) { lf.fees.onote = e.target.value; upd(); } }));
+        rows.push(sumEl);
+        wrap.appendChild(field('預計費用（元，沒有的填 0）', rows, '主管核准這筆外出，就是核准這些費用的上限；回來五天內附收據報實際金額，沒列到或超過的要另外經公司核准（出差外勤費用規定第三點）。'));
+        showSum();
+      }
     }
     show([headBar(I.icon + ' ' + I.label + '申請'), wrap, bar]);
     upd();
@@ -768,7 +795,7 @@
     var I = lvInfo, p = { kind: lvk, date: slash(lf.date) };
     if (I.flow === 'gen' || I.flow === 'cal' || I.flow === 'slot') { p.start = lf.start; p.end = lf.end; p.type = lf.type || ''; p.reason = String(lf.reason || '').trim(); p.proof = lf.proof || ''; p.year = lf.year || ''; }
     if (I.flow === 'punch') { p.ptype = lf.ptype; p.ptime = lf.ph + ':' + lf.pm; p.reason = String(lf.reason || '').trim(); }
-    if (I.flow === 'out') { p.ostart = lf.sh + ':' + lf.sm; p.oback = lf.home ? I.home : lf.bh + ':' + lf.bm; p.place = lf.place; p.reason = lf.reason; p.vehicle = lf.vehicle === '其他' ? lf.vother : lf.vehicle; p.otend = lf.ot && I.othours ? lf.oh + ':' + lf.om : ''; }
+    if (I.flow === 'out') { p.ostart = lf.sh + ':' + lf.sm; p.oback = lf.home ? I.home : lf.bh + ':' + lf.bm; p.place = lf.place; p.reason = lf.reason; p.vehicle = lf.vehicle === '其他' ? lf.vother : lf.vehicle; p.otend = lf.ot && I.othours ? lf.oh + ':' + lf.om : ''; if (I.feeAsk) { var fz = {}; LV_FEE_ITEMS.forEach(function (x) { if (x[0] !== 'car' || lvFeeCar()) fz[x[0]] = lvFeeVal(x[0]); }); fz.onote = String((lf.fees || {}).onote || '').trim(); p.fees = fz; } }
     var btn = document.querySelector('.bar .btn'); if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
     call('wp_lvsend', p).then(function (v) {
       if (!v.ok) {
@@ -1656,7 +1683,7 @@
     d: { ok: true, k: 'd', label: '喪假', icon: '🕯️', flow: 'gen', note: '請先和主管說一聲。', presets: demoPre, custom: false, starts: [], ends: [], lunch: ['12:00', '13:00'], reasons: ['父母、養父母、繼父母、配偶（8 天）', '祖父母、子女、配偶之父母（6 天）', '曾祖父母、兄弟姊妹、配偶之祖父母（3 天）'], reasonAsk: '請選您和往生者的關係', open: '',
       types: [{ type: '喪假', min: '2026/12/13', max: '2027/12/20', proof: true, noProof: [], quick: [], hint: '喪假最早可以補請到 12/13', proofHint: '訃聞、死亡證明書或除戶謄本' }] },
     p: { ok: true, k: 'p', label: '補卡', icon: '🕐', flow: 'punch', min: '2026/12/1', max: '2026/12/20', types: ['上班', '中午下班', '中午上班', '下班', '加班上班', '加班下班'], reasons: ['忘記打卡', '卡機故障', '外出公務'], hours: ['06', '07', '08', '09', '10', '17', '18', '19'], mins: ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'] },
-    w: { ok: true, k: 'w', label: '公務外出', icon: '🚗', flow: 'out', min: '2026/12/17', max: '2027/2/18', vehicles: ['公司車', '自己的機車', '自己的汽車', '大眾運輸', '同事載'], hours: ['08', '09', '10', '11', '13', '14', '15', '16', '17'], mins: ['00', '15', '30', '45'], home: '直接下班', past: 3, othours: ['17', '18', '19', '20', '21', '22'] }
+    w: { ok: true, k: 'w', label: '公務外出', icon: '🚗', flow: 'out', min: '2026/12/17', max: '2027/2/18', vehicles: ['公司車', '自己的機車', '自己的汽車', '大眾運輸', '同事載'], hours: ['08', '09', '10', '11', '13', '14', '15', '16', '17'], mins: ['00', '15', '30', '45'], home: '直接下班', past: 3, othours: ['17', '18', '19', '20', '21', '22'], feeAsk: true, feeNone: ['公司車', '同事載'] }
   };
   var demoRec = { ok: true, days: 60, partial: '', items: [
     { k: 'g', icon: '📝', title: '病假　12/18（五） 08:00–17:00', lines: ['8 小時　看醫生'], status: '⏳ 等主管審核', tone: 'wait', id: 'a1b2c3d4', canWd: true, proof: true },
