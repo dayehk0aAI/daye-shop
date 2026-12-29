@@ -69,7 +69,7 @@ async function api(action, p) {
   const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, initData: tg ? tg.initData : '' }, p || {})) });
   const j = await r.json(); if (!j.ok) throw new Error(j.error || '發生錯誤'); return j;
 }
-function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.stringify({ me: j.me, mine: j.mine, types: j.types, people: j.people, team: j.team, hours: j.hours, std: j.std, qc: j.qc, qcItems: j.qcItems, joinable: j.joinable })); } catch (e) {} }
+function save(j) { D = j; stale = false; try { localStorage.setItem(KEY, JSON.stringify({ me: j.me, mine: j.mine, types: j.types, people: j.people, team: j.team, hours: j.hours, std: j.std, qc: j.qc, qcItems: j.qcItems, joinable: j.joinable, qcFail: j.qcFail })); } catch (e) {} }
 
 /* ---------- 時間 ---------- */
 const ts = s => { const m = String(s || '').match(/(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; };
@@ -169,7 +169,7 @@ function bossView() {
   const rows = names.map(n => {
     const js = team.filter(j => j.who === n), run = js.find(j => j.state === '進行中'), E = effOf(js);
     return '<div class="who"><div><div class="nm">' + esc(n) + '</div><div class="mini">' + gauge(E.score, true) + '</div><div class="note">' + (run ? '▶ ' + esc(run.type + ' ' + run.what) + ' <span class="num">' + fmtMin(spentMin(run)) + '</span>' : js.some(j => j.state === '暫停') ? '⏸ 暫停中' : js.length ? '目前沒有在做' : '今天還沒派工作') + '</div></div><div>' + strip(js) +
-      js.filter(j => j.state === '完成').map(j => '<div class="note">✓ ' + esc(j.what) + (j.done ? ' ' + esc(j.done) + esc(j.unit) : '') + ' ' + effTag(j) + '</div>').join('') + '<div class="note num">完成 ' + E.done + '/' + E.n + ' ・ 有效 ' + fmtMin(E.work) + (run && run.qty ? ' ・ 要做 ' + esc(run.qty) + esc(run.unit) : '') + '</div><button class="b sm" style="margin-top:6px" data-rec="' + esc(n) + '">評分・犯錯</button></div></div>';
+      js.filter(j => j.state === '完成').map(j => '<div class="note">✓ ' + esc(j.what) + (j.done ? ' ' + esc(j.done) + esc(j.unit) : '') + ' ' + effTag(j) + (j.qcState === '合格' ? ' <span style="color:var(--ok)">質檢合格</span>' : j.qcState === '不合格' ? ' <span style="color:var(--bad);font-weight:800">質檢不合格</span>' : '') + '</div>').join('') + '<div class="note num">完成 ' + E.done + '/' + E.n + ' ・ 有效 ' + fmtMin(E.work) + (run && run.qty ? ' ・ 要做 ' + esc(run.qty) + esc(run.unit) : '') + '</div><button class="b sm" style="margin-top:6px" data-rec="' + esc(n) + '">評分・犯錯</button></div></div>';
   }).join('');
   const queue = names.map(n => { const q = team.filter(j => j.who === n && j.state !== '完成'); return q.length ? '<h3 style="margin:12px 0 4px;font-size:16px">' + esc(n) + '</h3>' + q.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta">' + (j.state === '進行中' ? '進行中' : j.state === '暫停' ? '暫停中' : '排第 ' + (i + 1)) + '</div></div><div class="acts">' + (j.state === '未開始' && i > 0 ? '<button class="b sm" data-top="' + esc(j.id) + '">拉到最前</button>' : '') + '</div></div>').join('') : ''; }).join('');
   return '<div class="grid2"><section class="panel"><h2>現在每個人在做什麼</h2>' + legend() + '<div>' + (rows || '<p class="note">你管的名單裡還沒有人。</p>') + '</div></section><aside>' +
@@ -179,7 +179,7 @@ function bossView() {
 }
 
 /* 多人一起做：顯示一起做的人和大家一共做了多少 */
-const grpLine = j => j.grp && j.gWho ? '<div class="t" style="font-weight:400">👥 ' + esc(j.gWho.map(w => w.name + (w.state === '進行中' ? '▶' : w.state === '完成' ? '✓' : '')).join('、')) + ' ・ 大家一共 ' + (j.gDone || 0) + (j.qty ? '/' + esc(j.qty) : '') + esc(j.unit || '') + '</div>' : '';
+const grpLine = j => (j.redoOf ? '<div class="t" style="font-weight:700;color:var(--bad)">↩ 質檢退回重做</div>' : '') + (j.grp && j.gWho ? '<div class="t" style="font-weight:400">👥 ' + esc(j.gWho.map(w => w.name + (w.state === '進行中' ? '▶' : w.state === '完成' ? '✓' : '')).join('、')) + ' ・ 大家一共 ' + (j.gDone || 0) + (j.qty ? '/' + esc(j.qty) : '') + esc(j.unit || '') + '</div>' : '');
 /* ---------- 質檢：要檢查的清單和檢查單（照原本「檢-」表單） ---------- */
 const QC_ENV = ['環境整齊、沒有飲料食物', '沒有穿拖鞋短褲', '有戴手套'];
 const QC_DEF = ['部件是否完整', '表面是否美觀（生鏽、破裂、缺料、髒污）', '部件是否到位、螺絲有無鬆脫'];
@@ -196,7 +196,9 @@ function qcCard(j) {
     '<div class="form"><input id="q_n" inputmode="decimal" placeholder="檢查數量"><input id="q_ok" inputmode="decimal" placeholder="合格數量">' +
     '<h3 style="font-size:16px;margin:8px 0 0">產品檢查</h3>' + P.map((x, i) => '<div class="row sb"><span>' + esc(x) + '</span>' + qcTog('p' + i, st('p' + i)) + '</div>').join('') +
     '<h3 style="font-size:16px;margin:8px 0 0">環境檢查</h3>' + QC_ENV.map((x, i) => '<div class="row sb"><span>' + esc(x) + '</span>' + qcTog('e' + i, st('e' + i)) + '</div>').join('') +
-    '<input id="q_memo" placeholder="備註（不合格的地方寫在這裡）"><button class="b pri" data-qcsubmit="' + esc(j.id) + '">送出檢查結果</button>' +
+    '<input id="q_memo" placeholder="備註（不合格的地方寫在這裡）">' +
+    '<label class="row" style="gap:8px;font-size:15px"><input type="checkbox" id="q_redo" style="width:22px;height:22px">不合格就退回給 ' + esc(j.who) + ' 重做</label><input id="q_redoqty" inputmode="decimal" placeholder="重做數量（不填＝檢查數量減合格數量）">' +
+    '<button class="b pri" data-qcsubmit="' + esc(j.id) + '">送出檢查結果</button>' +
     '<p class="note" style="margin:0">產品檢查都合格、合格數量等於檢查數量，結論就是合格；有一項不合格就是不合格。</p></div></div>';
 }
 function qcView() {
@@ -205,7 +207,14 @@ function qcView() {
   const open = L.find(j => j.id === QO);
   return (open ? qcCard(open) : '') + '<div class="panel"><h2>可以檢查了</h2>' + (ready.map(j => row(j, '檢查')).join('') || '<p class="note">還沒有做完等檢查的工作。</p>') + '</div>' +
     '<div class="panel"><h2>還在做</h2>' + (wait.map(j => row(j, '先檢查')).join('') || '<p class="note">沒有</p>') + '</div>' +
-    (done.length ? '<div class="panel"><h2>今天檢查完的</h2>' + done.map(j => row(j, '')).join('') + '</div>' : '');
+    (done.length ? '<div class="panel"><h2>今天檢查完的</h2>' + done.map(j => row(j, '')).join('') + '</div>' : '') + failPanel();
+}
+/* 不合格追蹤：最近 14 天檢查不合格的工作，退回重做到哪裡了 */
+function failPanel() {
+  const F = D.qcFail || []; if (!F.length) return '';
+  const st = j => { const r = j.redo || []; if (!r.length) return '<span style="color:var(--mut)">沒有退回</span>'; const x = r[r.length - 1];
+    return x.qcState === '合格' ? '<span style="color:var(--ok);font-weight:800">重做合格</span>' : x.qcState === '不合格' ? '<span style="color:var(--bad);font-weight:800">重做又不合格</span>' : x.state === '完成' ? '<span style="color:#e0a800;font-weight:800">重做完，等檢查</span>' : '<span style="color:var(--bad);font-weight:800">重做中（' + esc(x.state) + '）</span>'; };
+  return '<div class="panel"><h2>不合格追蹤</h2>' + F.map(j => '<div class="item"><span class="bar" style="background:var(--bad)"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta"><span>' + esc(j.who) + '</span><span>' + esc(j.date) + '</span>' + st(j) + '</div></div></div>').join('') + '<p class="note" style="margin:0">最近 14 天。重做完會回到上面「可以檢查了」，再檢查一次。</p></div>';
 }
 
 /* ---------- 我的紀錄（只有本人和他的主管看得到，按了才讀，不拖慢打開） ---------- */
@@ -223,7 +232,7 @@ function render() {
   $('#ttl').textContent = '個人工作面板';
   $('#sub').textContent = (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）・' + D.me.name + (D.me.dept ? '・' + D.me.dept : '') + (stale ? '　更新中…' : '');
   const qn = (D.qc || []).filter(j => j.qcState === '待檢查').length;
-  const tabs = [['mine', '今日']].concat((D.qc || []).length ? [['qc', '要檢查' + (qn ? '（' + qn + '）' : '')]] : []).concat(D.me.boss ? [['boss', '派工和進度']] : []).concat([['rec', '我的紀錄']]);
+  const tabs = [['mine', '今日']].concat((D.qc || []).length || (D.qcFail || []).length ? [['qc', '要檢查' + (qn ? '（' + qn + '）' : '')]] : []).concat(D.me.boss ? [['boss', '派工和進度']] : []).concat([['rec', '我的紀錄']]);
   if (!tabs.some(t => t[0] === tab)) tab = 'mine';
   const nav = $('#tabs'); nav.hidden = false; nav.innerHTML = tabs.map(t => '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('');
   const keep = {}; document.querySelectorAll('#app input[id],#app select[id]').forEach(el => keep[el.id] = el.type === 'checkbox' ? el.checked : el.value);   // 重畫時保留打到一半的字
@@ -260,7 +269,7 @@ document.addEventListener('click', async e => {
   if (d.who) { pick = pick.includes(d.who) ? pick.filter(x => x !== d.who) : pick.concat([d.who]); render(); return; }
   if ('recclose' in d) { REC = null; render(); return; }
   if ('addtoggle' in d) { addOpen = !addOpen; render(); return; }
-  if (d.qcopen) { QO = d.qcopen; QS = {}; const j = (D.qc || []).find(x => x.id === QO); render(); const n = $('#q_n'), ok = $('#q_ok'); if (j && n && !n.value) n.value = j.done || ''; if (j && ok && !ok.value) ok.value = j.done || ''; window.scrollTo(0, 0); return; }
+  if (d.qcopen) { QO = d.qcopen; QS = {}; const j = (D.qc || []).find(x => x.id === QO); render(); if ($('#q_redo')) $('#q_redo').checked = true; const n = $('#q_n'), ok = $('#q_ok'); if (j && n && !n.value) n.value = j.done || ''; if (j && ok && !ok.value) ok.value = j.done || ''; window.scrollTo(0, 0); return; }
   if ('qcclose' in d) { QO = null; render(); return; }
   if (d.qct) { const [k, v] = d.qct.split(':'); QS[k] = v === '1'; render(); return; }
   if (!d.start && !d.pause && !d.undo && !('selfadd' in d) && !d.qcsubmit && !d.join && !d.finish && !('assign' in d) && !d.top && !('rec' in d)) return;
@@ -268,7 +277,7 @@ document.addEventListener('click', async e => {
   try {
     if (d.start) { save(await api('start', { id: d.start })); toast('開始計時'); }
     else if (d.join) { save(await api('join', { g: d.join })); toast('加入了，開始算你的時間'); }
-    else if (d.qcsubmit) { const j = (D.qc || []).find(x => x.id === d.qcsubmit), P = qcItemsFor(j); save(await api('qc', { id: d.qcsubmit, n: $('#q_n').value, ok: $('#q_ok').value, memo: $('#q_memo').value, items: P.map((x, i) => ({ item: x, ok: QS['p' + i] !== false })), env: QC_ENV.map((x, i) => ({ item: x, ok: QS['e' + i] !== false })) })); QO = null; QS = {}; ['q_n', 'q_ok', 'q_memo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); render(); toast('檢查結果記下了'); }
+    else if (d.qcsubmit) { const j = (D.qc || []).find(x => x.id === d.qcsubmit), P = qcItemsFor(j); save(await api('qc', { id: d.qcsubmit, n: $('#q_n').value, ok: $('#q_ok').value, memo: $('#q_memo').value, items: P.map((x, i) => ({ item: x, ok: QS['p' + i] !== false })), env: QC_ENV.map((x, i) => ({ item: x, ok: QS['e' + i] !== false })), redo: !!($('#q_redo') || {}).checked, redoQty: ($('#q_redoqty') || {}).value || '' })); QO = null; QS = {}; ['q_n', 'q_ok', 'q_memo', 'q_redoqty'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); render(); toast('檢查結果記下了'); }
     else if ('selfadd' in d) { save(await api('selfadd', { type: $('#s_type').value, what: $('#s_what').value, qty: $('#s_qty').value })); addOpen = false; toast('加好了，在接下來的清單裡'); }
     else if (d.undo) { save(await api('undo', { id: d.undo })); toast('拿回來了，按繼續就接著做'); }
     else if (d.pause) { save(await api('pause', { id: d.pause })); toast('暫停了，按繼續再接著算'); }
