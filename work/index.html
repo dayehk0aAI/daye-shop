@@ -39,6 +39,7 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
 .who{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.who:first-child{border-top:0}.who .nm{font-weight:900;font-size:17px}
 @media(max-width:600px){.who{grid-template-columns:minmax(0,1fr)}}
 .mini{width:110px;margin-top:6px}.mini svg{width:100%;height:auto;display:block}
+.jg{display:inline-block;vertical-align:middle}.jg svg{width:100%;height:auto;display:block}
 .strip{position:relative;height:44px;border-radius:8px;background:var(--soft)}.strip .blk{position:absolute;top:6px;bottom:16px;border-radius:3px;opacity:.92}.strip .now{position:absolute;top:2px;bottom:14px;width:2px;background:var(--bad)}.strip .tk{position:absolute;bottom:0;font-size:11px;color:var(--mut);transform:translateX(-50%)}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stat .v{font-size:28px;font-weight:800;line-height:1.1}.stat .l{font-size:13px;color:var(--mut)}
 .form{display:grid;gap:10px}.form input,.form select{width:100%}
@@ -118,6 +119,14 @@ const effBar = (label, v, hint) => '<div class="eb"><div class="h"><span>' + lab
 /* 單項工作效率＝標準時間 ÷ 實際時間（派工時選了加工項目、有填做了數量才算） */
 const effPct = j => { const q = Number(j.done), a = spentMin(j); return j.std > 0 && q > 0 && a > 0 ? Math.round(j.std * q / 60 / a * 100) : null; };
 const effTag = j => { const v = effPct(j); return v === null ? '' : '<span class="num" style="font-weight:800;color:' + effCol(v) + '">效率 ' + v + '%</span>'; };
+/* 單項小儀表：上面效率％，下面比標準多做／少做幾支（照實際花的時間，標準應該做幾支） */
+function jobGauge(j, w) {
+  const v = effPct(j); if (v === null) return '';
+  const q = Number(j.done), exp = Math.round(spentMin(j) * 60 / j.std), d = q - exp;
+  const R = 58, cx = 70, cy = 74, a = Math.max(.005, Math.min(1, v / 100)), ex = (cx - R * Math.cos(a * Math.PI)).toFixed(1), ey = (cy - R * Math.sin(a * Math.PI)).toFixed(1);
+  const lab = d > 0 ? '多做 ' + d + ' ' + (j.unit || '支') : d < 0 ? '少做 ' + (-d) + ' ' + (j.unit || '支') : '剛好達標', lc = d < 0 ? 'var(--bad)' : 'var(--ok)';
+  return '<span class="jg" style="width:' + (w || 120) + 'px"><svg viewBox="0 0 140 84" role="img" aria-label="效率 ' + v + '%，' + lab + '"><path d="M12 74A58 58 0 0 1 128 74" fill="none" stroke="var(--line)" stroke-width="12"/><path d="M12 74A58 58 0 0 1 ' + ex + ' ' + ey + '" fill="none" stroke="' + effCol(v) + '" stroke-width="12"/><text x="70" y="56" text-anchor="middle" font-size="22" font-weight="800" fill="var(--ink)" font-family="Manrope,sans-serif">' + v + '%</text><text x="70" y="76" text-anchor="middle" font-size="13" font-weight="800" fill="' + lc + '">' + esc(lab) + '</text></svg><span class="note num" style="display:block;text-align:center;margin:0">標準 ' + exp + ' ' + esc(j.unit || '支') + '</span></span>';
+}
 /* 派工完成率＝今天做完的件數 ÷ 今天派的件數；標準時間達成率要等工作類型填了標準工時才算 */
 function effOf(jobs) {
   const n = jobs.length, done = jobs.filter(j => j.state === '完成');
@@ -143,7 +152,7 @@ function mineView() {
   const rest = run ? next : next.slice(1);
   h += '<div class="panel"><div class="row sb"><h2>接下來（照順序）</h2><span class="note num" style="margin:0">完成 ' + done.length + '/' + D.mine.length + '</span></div>' +
     (rest.length ? rest.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div>' + grpLine(j) + '<div class="meta"><span>' + (j.state === '暫停' ? '已暫停 ・ 已做 ' + fmtMin(spentMin(j)) : esc(j.by) + ' 派的') + '</span>' + (j.qty ? '<span class="num">要做 ' + esc(j.qty) + esc(j.unit) + '</span>' : '') + '</div></div><div class="acts">' + (!run && i === 0 ? '' : '') + '</div></div>').join('') : '<p class="note">後面沒有排工作了。</p>') +
-    done.map(j => '<div class="item done"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta num"><span>做了 ' + esc(j.done) + esc(j.unit) + '</span>' + (j.std > 0 && Number(j.done) > 0 ? '<span>標準 ' + fmtMin(j.std * Number(j.done) / 60) + '</span>' : '') + effTag(j) + '<span>實際 ' + fmtMin(spentMin(j)) + ' ・ ' + esc(hm(j.start)) + '–' + esc(hm(j.end)) + (j.segs && j.segs.length > 1 ? '（分 ' + j.segs.length + ' 段）' : '') + '</span></div></div><div class="acts"><button class="b sm" data-undo="' + esc(j.id) + '">回去做</button></div></div>').join('') + '</div>';
+    done.map(j => '<div class="item done"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta num"><span>做了 ' + esc(j.done) + esc(j.unit) + '</span>' + (j.std > 0 && Number(j.done) > 0 ? '<span>標準 ' + fmtMin(j.std * Number(j.done) / 60) + '</span>' : '') + '<span>實際 ' + fmtMin(spentMin(j)) + ' ・ ' + esc(hm(j.start)) + '–' + esc(hm(j.end)) + (j.segs && j.segs.length > 1 ? '（分 ' + j.segs.length + ' 段）' : '') + '</span></div>' + jobGauge(j, 130) + '</div><div class="acts"><button class="b sm" data-undo="' + esc(j.id) + '">回去做</button></div></div>').join('') + '</div>';
   // 有在工作的累積時數：今天（照時段即時算）、本月（後台算到上次更新，加上今天新增的）
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
   const todayMin = D.mine.reduce((a, j) => a + segsOf(j).filter(sg => sg[0] >= d0.getTime()).reduce((x, sg) => x + Math.max(0, sg[1] - sg[0]), 0) / 60000, 0);
@@ -169,7 +178,7 @@ function bossView() {
   const rows = names.map(n => {
     const js = team.filter(j => j.who === n), run = js.find(j => j.state === '進行中'), E = effOf(js);
     return '<div class="who"><div><div class="nm">' + esc(n) + '</div><div class="mini">' + gauge(E.score, true) + '</div><div class="note">' + (run ? '▶ ' + esc(run.type + ' ' + run.what) + ' <span class="num">' + fmtMin(spentMin(run)) + '</span>' : js.some(j => j.state === '暫停') ? '⏸ 暫停中' : js.length ? '目前沒有在做' : '今天還沒派工作') + '</div></div><div>' + strip(js) +
-      js.filter(j => j.state === '完成').map(j => '<div class="note">✓ ' + esc(j.what) + (j.done ? ' ' + esc(j.done) + esc(j.unit) : '') + ' ' + effTag(j) + (j.qcState === '合格' ? ' <span style="color:var(--ok)">質檢合格</span>' : j.qcState === '不合格' ? ' <span style="color:var(--bad);font-weight:800">質檢不合格</span>' : '') + '</div>').join('') + '<div class="note num">完成 ' + E.done + '/' + E.n + ' ・ 有效 ' + fmtMin(E.work) + (run && run.qty ? ' ・ 要做 ' + esc(run.qty) + esc(run.unit) : '') + '</div><button class="b sm" style="margin-top:6px" data-rec="' + esc(n) + '">評分・犯錯</button></div></div>';
+      js.filter(j => j.state === '完成').map(j => '<div class="note">✓ ' + esc(j.what) + (j.done ? ' ' + esc(j.done) + esc(j.unit) : '') + ' ' + jobGauge(j, 96) + (j.qcState === '合格' ? ' <span style="color:var(--ok)">質檢合格</span>' : j.qcState === '不合格' ? ' <span style="color:var(--bad);font-weight:800">質檢不合格</span>' : '') + '</div>').join('') + '<div class="note num">完成 ' + E.done + '/' + E.n + ' ・ 有效 ' + fmtMin(E.work) + (run && run.qty ? ' ・ 要做 ' + esc(run.qty) + esc(run.unit) : '') + '</div><button class="b sm" style="margin-top:6px" data-rec="' + esc(n) + '">評分・犯錯</button></div></div>';
   }).join('');
   const queue = names.map(n => { const q = team.filter(j => j.who === n && j.state !== '完成'); return q.length ? '<h3 style="margin:12px 0 4px;font-size:16px">' + esc(n) + '</h3>' + q.map((j, i) => '<div class="item"><span class="bar" style="background:' + color(j.type) + '"></span><div><div class="nm">' + esc(j.type) + '　' + esc(j.what) + '</div><div class="meta">' + (j.state === '進行中' ? '進行中' : j.state === '暫停' ? '暫停中' : '排第 ' + (i + 1)) + '</div></div><div class="acts">' + (j.state === '未開始' && i > 0 ? '<button class="b sm" data-top="' + esc(j.id) + '">拉到最前</button>' : '') + '</div></div>').join('') : ''; }).join('');
   return '<div class="grid2"><section class="panel"><h2>現在每個人在做什麼</h2>' + legend() + '<div>' + (rows || '<p class="note">你管的名單裡還沒有人。</p>') + '</div></section><aside>' +
