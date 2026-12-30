@@ -1139,8 +1139,8 @@
     });
   }
 
-  // 文件可以用兩指放大縮小（先只開給葉蔓試，確定好再開給全部）
-  function pinchOK() { return DEMO || !!(me && me.name === '葉蔓'); }
+  // 文件可以用兩指放大縮小（開給全部人；要改回只給葉蔓：改成 return DEMO || !!(me && me.name === '葉蔓');）
+  function pinchOK() { return true; }
   function pinchZoom(box, inner, pages, base) {
     var S = 1, g = null, tap = { t: 0, x: 0, y: 0 }, sharpT = 0;
     var hint = h('div', { class: 'pzhint', text: '👆 兩指可以放大文件，點兩下放大／還原' });
