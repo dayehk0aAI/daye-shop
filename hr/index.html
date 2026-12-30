@@ -104,6 +104,9 @@
   .steps span.done { background: #e8f1ec; color: #1f6b45; }
   .pdfbox { display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
   .pdfbox canvas { width: 100%; height: auto; display: block; background: #fff; border: 1px solid #e2e7e3; border-radius: 6px; }
+  .pdfbox.pz { overflow-x: auto; overflow-y: hidden; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+  .pzin { display: flex; flex-direction: column; gap: 8px; width: 100%; transform-origin: 0 0; }
+  .pzhint { font-size: 13px; color: #5b6660; text-align: center; margin: -4px 0 -4px; }
   .paper { background: #fff; border: 1px solid #e2e7e3; border-radius: 12px; padding: 16px; font-size: 15px; }
   .checks { display: flex; flex-direction: column; gap: 8px; }
   .checks label, label.agree { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid #e2e7e3; border-radius: 12px; padding: 12px; font-size: 15px; }
@@ -1115,6 +1118,8 @@
     }).then(function (pdf) {
       box.innerHTML = '';
       var w = Math.max(280, box.clientWidth || 340), dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      var zoom = pinchOK(), dest = box, pages = [];
+      if (zoom) { dest = h('div', { class: 'pzin' }); box.appendChild(dest); box.classList.add('pz'); }
       var chain = Promise.resolve();
       for (var n = 1; n <= pdf.numPages; n++) (function (n) {
         chain = chain.then(function () { return pdf.getPage(n); }).then(function (page) {
@@ -1122,12 +1127,88 @@
           var c = document.createElement('canvas');
           c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
           c.setAttribute('aria-label', '第 ' + n + ' 頁');
-          box.appendChild(c);
+          dest.appendChild(c);
+          pages.push({ page: page, c: c, v1: v1 });
           return page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
         });
       })(n);
-      return chain.then(function () { return pdf.numPages; });
+      return chain.then(function () {
+        if (zoom) pinchZoom(box, dest, pages, w * dpr);
+        return pdf.numPages;
+      });
     });
+  }
+
+  // 文件可以用兩指放大縮小（先只開給葉蔓試，確定好再開給全部）
+  function pinchOK() { return DEMO || !!(me && me.name === '葉蔓'); }
+  function pinchZoom(box, inner, pages, base) {
+    var S = 1, g = null, tap = { t: 0, x: 0, y: 0 }, sharpT = 0;
+    var hint = h('div', { class: 'pzhint', text: '👆 兩指可以放大文件，點兩下放大／還原' });
+    if (box.parentNode) box.parentNode.insertBefore(hint, box);
+    function mid(t) { return { x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 }; }
+    function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; }
+    function begin(m) {
+      var R = inner.getBoundingClientRect();
+      g = { m0: m, m: m, o: { x: m.x - R.left, y: m.y - R.top }, r: 1 };
+      inner.style.transformOrigin = g.o.x + 'px ' + g.o.y + 'px';
+    }
+    function commit() {
+      if (!g) return;
+      var r = g.r, o = g.o, dx = g.m.x - g.m0.x, dy = g.m.y - g.m0.y;
+      g = null;
+      inner.style.transform = '';
+      S = S * r < 1.02 ? 1 : S * r;
+      inner.style.width = (S * 100) + '%';
+      box.scrollLeft += o.x * r - o.x - dx;
+      window.scrollBy(0, o.y * r - o.y - dy);
+      sharpenSoon();
+    }
+    // 放大後把看得到的頁重畫清楚一點
+    function sharpenSoon() { clearTimeout(sharpT); sharpT = setTimeout(sharpen, 250); }
+    function sharpen() {
+      if (!inner.isConnected) return window.removeEventListener('scroll', sharpenSoon);
+      var want = Math.min(1600, Math.round(base * S)), vh = window.innerHeight;
+      pages.forEach(function (p) {
+        if (p.busy || p.c.width >= want * 0.87) return;
+        var R = p.c.getBoundingClientRect();
+        if (R.bottom < -vh || R.top > vh * 2) return;
+        p.busy = true;
+        var vp = p.page.getViewport({ scale: want / p.v1.width }), c = document.createElement('canvas');
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        c.setAttribute('aria-label', p.c.getAttribute('aria-label') || '');
+        p.page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.then(function () {
+          if (p.c.parentNode) p.c.parentNode.replaceChild(c, p.c);
+          p.c = c; p.busy = false;
+        }, function () { p.busy = false; });
+      });
+    }
+    window.addEventListener('scroll', sharpenSoon, { passive: true });
+    box.addEventListener('touchstart', function (e) {
+      if (e.touches.length === 2) { e.preventDefault(); begin(mid(e.touches)); g.d0 = dist(e.touches); return; }
+      if (e.touches.length === 1) {
+        var now = Date.now(), t = e.touches[0];
+        if (now - tap.t < 300 && Math.abs(t.clientX - tap.x) < 30 && Math.abs(t.clientY - tap.y) < 30) {
+          e.preventDefault();
+          begin({ x: t.clientX, y: t.clientY });
+          g.r = (S > 1.05 ? 1 : 2.5) / S;
+          commit();
+          tap.t = 0;
+          return;
+        }
+        tap = { t: now, x: t.clientX, y: t.clientY };
+      }
+    }, { passive: false });
+    box.addEventListener('touchmove', function (e) {
+      if (!g || e.touches.length !== 2) return;
+      e.preventDefault();
+      var m = mid(e.touches), r = S * dist(e.touches) / g.d0;
+      r = Math.max(1, Math.min(4, r)) / S;
+      g.m = m; g.r = r;
+      inner.style.transform = 'translate(' + (m.x - g.m0.x) + 'px,' + (m.y - g.m0.y) + 'px) scale(' + r + ')';
+    }, { passive: false });
+    box.addEventListener('touchend', function (e) { if (g && e.touches.length < 2) commit(); });
+    box.addEventListener('touchcancel', function () { if (g) commit(); });
+    box.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   }
 
   function renderCsDoc() {
