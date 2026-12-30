@@ -600,7 +600,36 @@
       box.appendChild(h('button', { text: '📒 我的紀錄' + (a.proof ? '（' + a.proof + ' 筆要補證明）' : ''), onclick: function () { go('rec'); } }));
     });
     return [h('h2', { text: '請假、申請' }), box,
-      h('p', { class: 'muted', text: '一頁填完、按一次送出。審核結果一樣會在 bot 私訊通知您，也可以在「我的紀錄」查。' })];
+      h('p', { class: 'muted', text: '一頁填完、按一次送出。審核結果一樣會在 bot 私訊通知您，也可以在「我的紀錄」查。' }), lvSumCard()];
+  }
+
+  // 首頁：接下來的請假、特休還剩幾小時（wp_lvsum；讀不到或都沒有就不顯示）
+  var lvSum = null;
+  function lvSumCard() {
+    var box = h('div');
+    var draw = function (v) {
+      box.innerHTML = '';
+      if (!v || !v.ok || (!v.bal.length && !v.next.length)) return;
+      var c = h('div', { class: 'card' });
+      v.bal.forEach(function (b) {
+        var hrs = function (n) { n = Math.round(n * 10) / 10; return n + ' 小時' + (n > 0 && n % 8 === 0 ? '（' + n / 8 + ' 天）' : ''); };
+        c.appendChild(h('div', { class: 'row' },
+          h('div', { class: 'label grow', text: '🌴 ' + b.label + '（' + b.year + ' 年度）' }),
+          h('span', { class: 'st ' + (b.left > 0 ? 'ok' : 'bad'), text: b.left >= 0 ? '還剩 ' + hrs(b.left) : '超過 ' + hrs(-b.left) })));
+        c.appendChild(h('div', { class: 'muted', text: '應有 ' + hrs(b.total) + '，已核准用了 ' + hrs(b.used) + (b.pending ? '，另有 ' + hrs(b.pending) + ' 審核中' : '') + (b.left < 0 ? '；數字不對請洽人資' : '') }));
+      });
+      if (v.next.length) {
+        c.appendChild(h('div', { class: 'label', text: '📅 接下來的請假' }));
+        v.next.forEach(function (r) {
+          c.appendChild(h('div', { class: 'row' }, h('div', { class: 'grow', text: r.title }), h('span', { class: 'st ' + r.tone, text: r.status })));
+        });
+      }
+      box.appendChild(h('h2', { text: '我的假' }));
+      box.appendChild(c);
+    };
+    if (lvSum) draw(lvSum);
+    call('wp_lvsum').then(function (v) { if (v && v.ok) { lvSum = v; draw(v); } });
+    return box;
   }
 
   function openKind(k) {
@@ -1669,6 +1698,7 @@
         if (api === 'wp_pkopen') return res({ ok: true, text: '已請主管開放，主管按了會私訊通知您。' });
         if (api === 'wp_lvsend') return res({ ok: true, text: '📝 請假申請\n📋 ' + (p.type || '特休') + '\n📅 ' + p.date + ' ' + (p.start || p.ostart || p.ptime) + '\n\n狀態：⏳ 已送出，等主管審核', proofPending: !p.proof && p.type === '病假' });
         if (api === 'wp_rec') return res(demoRec);
+        if (api === 'wp_lvsum') return res({ ok: true, bal: [{ label: '現場特休', year: '2025', total: 112, used: 48, pending: 8, left: 64 }], next: [{ icon: '🌴', title: '現場特休　1/8（五） 08:00–17:00', status: '✅ 已核准', tone: 'ok' }, { icon: '📝', title: '事假　1/15（五） 13:00–17:00', status: '⏳ 等現場主管審核', tone: 'wait' }] });
         if (api === 'wp_jz') return res(demoJz);
         if (api === 'wp_cs') return res(demoCs);
         if (api === 'wp_sh_info') return res({ ok: true, name: '王小明', dept: '辦公室', phone: '0912-345-678', email: 'wang@example.com', types: ['性騷擾', '職場霸凌', '客戶、廠商等外部人員', '不確定'], roles: ['同事', '主管', '客戶／廠商', '其他'], max: 5, today: '2026-12-29' });
