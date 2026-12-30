@@ -291,7 +291,26 @@
       h('button', { onclick: function () { go('fix'); }, text: '✏️ 更正資料' }),
       h('button', { onclick: function () { toBot('status'); }, text: '📋 回 bot 面板' }));
     show([top, h('div', { class: 'wrap' }, admCard(), todos, csHomeCard(), applyBlock(), h('h2', { text: '我的資料' }), tools,
-      h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }), rtCard(), shCard())]);
+      h('p', { class: 'muted', text: '要更正已登記的資料（手機、Email、地址、存摺、眷屬加保人數…），一律由此系統操作。' }), homeScreenCard(), rtCard(), shCard())]);
+  }
+
+  // ── 📲 放到桌面（Telegram 8.0 以上的手機才有；電腦版、舊版 Telegram 不顯示） ──
+  function homeScreenCard() {
+    var box = h('div');
+    if (!tg || typeof tg.addToHomeScreen !== 'function' || typeof tg.checkHomeScreenStatus !== 'function' ||
+        (tg.isVersionAtLeast && !tg.isVersionAtLeast('8.0'))) return box;
+    var btn = h('button', { class: 'btn light', text: '📲 放到手機桌面', onclick: function () { try { tg.addToHomeScreen(); } catch (e) {} } });
+    var note = h('div', { class: 'muted', text: '放到桌面後，按圖示就能直接打開這一頁，不用先進 bot。' });
+    function added() { btn.disabled = true; btn.textContent = '✅ 已經在手機桌面'; note.textContent = '下次直接按桌面上的圖示就能打開。'; }
+    try { tg.onEvent('homeScreenAdded', added); } catch (e) {}
+    try {
+      tg.checkHomeScreenStatus(function (st) {
+        if (st === 'unsupported') return;
+        if (st === 'added') added();
+        box.appendChild(h('div', { class: 'card' }, btn, note));
+      });
+    } catch (e) {}
+    return box;
   }
 
   // ── 補件 ──
