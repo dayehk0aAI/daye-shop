@@ -55,6 +55,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 .ki{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px 10px;font-size:13px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);align-items:center}
 .wn{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;border-radius:8px;font-size:14px;margin-bottom:6px}
 .wn.r{background:var(--bad);color:#fff}.wn.a{background:var(--warnbg);color:var(--warn)}
+.wn.ckro{align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--soft)}.wn.ckro.a{background:var(--warnbg)}.ckch{display:inline-block;margin-top:4px;background:var(--warnbg);color:var(--warn);border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600}
 .tabs{display:flex;border-bottom:1px solid var(--line);margin-top:12px;position:sticky;top:0;background:var(--bg);z-index:2}
 .tb{flex:1;border:0;border-radius:0;background:none;border-bottom:3px solid transparent;color:var(--mut);min-height:44px}
 .tb.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:700}
@@ -177,7 +178,7 @@ const tgObj = window.Telegram && Telegram.WebApp;
 // 在 Telegram 裡開才有 initData；在電腦瀏覽器／桌面程式開就用個人登入連結
 const tg = tgObj && tgObj.initData ? tgObj : null;
 // 頁面版本：手機 Telegram 常常留著舊頁面。打開時偷看一次網站上最新的版本，不一樣就重新載入一次（每次打開最多一次）
-const PAGE_VER = '2026-12-29rr2';
+const PAGE_VER = '2026-12-31ro';
 try {
   if (!sessionStorage.getItem('pageVerCheck')) {
     sessionStorage.setItem('pageVerCheck', '1');
@@ -945,7 +946,7 @@ function miniRing(d, n, sz) { const R = 15, L = 2 * Math.PI * R, f = n ? d / n :
 async function openCheck(c) {
   CHK = { cid: c.id, loading: true, items: [], flt: 'all', pend: {} }; view = 'chk'; render(); window.scrollTo(0, 0);
   busy++;
-  try { const j = await api(ckA('inbCheckLoad'), { cid: c.id }); Object.assign(CHK, j.check, { loading: false }); }
+  try { const j = await api(ckA('inbCheckLoad'), { cid: c.id }); Object.assign(CHK, j.check, { loading: false }); ckReInit(); }
   catch (e) { CHK.loading = false; CHK.err = e.message; }
   finally { busy--; }
   render(); phLoad(CHK);
@@ -967,7 +968,8 @@ function chkView() {
   h += '<div class="ckf">' + [['all', '全部 ' + s.n], ['todo', '未檢 ' + (s.n - s.d)], ['ng', '不合格 ' + s.ng]].map(f => '<button class="sm' + (CHK.flt === f[0] ? ' on' : '') + '" data-ckflt="' + f[0] + '">' + f[1] + '</button>').join('') +
     '<input type="search" data-cks value="' + esc(CHK.q || '') + '" placeholder="🔎 找品名：打幾個字就好，簡體、順序不同也找得到" aria-label="用相似名稱找品名">' +
     '<span class="mt" style="margin-left:auto">' + (CHK.saving ? '<span class="spin"></span> 儲存中' : Object.keys(CHK.pend).length ? '等一下就存' : CHK.url ? '✓ 已存到檢查表' : '') + '</span></div>';
-  if (!can) h += '<div class="wn a"><span>ℹ</span><span>' + (CHK.submitted ? '這批驗貨已經送出，只能看。' : '驗貨不是指派給你的，只能看。') + '</span></div>';
+  const reN = CHK.edit ? CHK.items.filter(x => ckReDiff(x)).length : 0;
+  h += ckReBar(can, reN);
   const base = CHK.items.filter(it => CHK.flt === 'todo' ? !it.res : CHK.flt === 'ng' ? it.res === '不合格' : true);
   const list = ckFind(base, CHK.q), rows = list.concat(base.filter(it => !list.includes(it)));  // 搜尋沒對到的列先藏起來，改字時還能叫回來
   const dis = can ? '' : ' disabled';
@@ -979,11 +981,12 @@ function chkView() {
       '<td class="w mt"><span class="cklb">中國品名</span>' + esc(it.name ? it.cn : '') + '</td>' +
       '<td class="nm"><span class="cklb">數量</span>' + esc(it.qty) + '</td><td class="nm"><span class="cklb">件數</span>' + esc(it.pkgs) + '</td><td><span class="cklb">包裝</span>' + esc(it.pack) + '</td>' +
       '<td><span class="cklb">檢查數量</span><input type="number" inputmode="decimal" min="0" data-ckq="' + it.k + '" value="' + esc(it.cq) + '" aria-label="檢查數量"' + dis + '></td>' +
-      '<td class="w"><div class="ckres"><button data-ckres="' + it.k + '" data-v="合格" class="' + (it.res === '合格' ? 'ok' : '') + '"' + dis + '>✓ 合格</button><button data-ckres="' + it.k + '" data-v="不合格" class="' + (it.res === '不合格' ? 'ng' : '') + '"' + dis + '>✕ 不合格</button></div>' + (it.res && it.by ? '<div class="ckby">👤 ' + esc(it.by) + (it.at ? ' <span class="mt">' + esc(it.at) + '</span>' : '') + '</div>' : '') + (it.res === '不合格' && can ? '<button class="sm ckrep" data-ckrep="' + it.k + '"' + (it.rpt ? ' disabled' : '') + '>' + (it.rpt === 1 ? '<span class="spin"></span>' : it.rpt ? '✓ 已通報' : '📢 通報') + '</button>' : '') + '</td>' +
+      '<td class="w"><div class="ckres"><button data-ckres="' + it.k + '" data-v="合格" class="' + (it.res === '合格' ? 'ok' : '') + '"' + dis + '>✓ 合格</button><button data-ckres="' + it.k + '" data-v="不合格" class="' + (it.res === '不合格' ? 'ng' : '') + '"' + dis + '>✕ 不合格</button></div>' + (it.res && it.by ? '<div class="ckby">👤 ' + esc(it.by) + (it.at ? ' <span class="mt">' + esc(it.at) + '</span>' : '') + '</div>' : '') + ckReTag(it) + (it.res === '不合格' && can ? '<button class="sm ckrep" data-ckrep="' + it.k + '"' + (it.rpt ? ' disabled' : '') + '>' + (it.rpt === 1 ? '<span class="spin"></span>' : it.rpt ? '✓ 已通報' : '📢 通報') + '</button>' : '') + '</td>' +
       '<td>' + ckMedia(it, can) + '</td>' +
       '<td class="w"><span class="cklb">備註</span><input data-ckn="' + it.k + '" value="' + esc(it.note) + '" placeholder="' + (it.res === '不合格' ? '寫不合格的原因' : '備註') + '"' + dis + '></td></tr>').join('') + '</tbody></table>';
   h += '<p class="empty" id="ckmiss"' + (list.length ? ' hidden' : '') + '>' + (CHK.q ? '找不到像「' + esc(CHK.q) + '」的品名，換幾個字試試' : CHK.flt === 'ng' ? '沒有不合格的品項' : '全部檢查完了 👍') + '</p>';
   h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px">' +
+    (CHK.edit ? '<button class="pri" data-ckresub' + (reN ? '' : ' disabled style="opacity:.5"') + '>' + (CHK.subbing ? '<span class="spin"></span>' : '送出修改') + '</button><span class="mt">' + (reN ? '會發改過的 ' + reN + ' 項到群組' : '還沒改任何一項') + '</span>' : '') +
     (can && !CHK.submitted ? '<button class="pri" data-cksub' + (s.d < s.n ? ' disabled style="opacity:.5"' : '') + '>' + (CHK.subbing ? '<span class="spin"></span>' : '送出驗貨結果') + '</button>' + (s.d < s.n ? '<span class="mt">還有 ' + (s.n - s.d) + ' 項沒填合格／不合格</span>' : '') : '') +
     (CHK.url ? '<a href="' + esc(CHK.url) + '" target="_blank" class="mt" style="margin-left:auto">打開 Google 檢查表 ↗</a>' : '') + '</div>';
   return h;
@@ -1075,10 +1078,14 @@ function chkClick(t) {
   if (CHK.tw && twChkClick(t)) return true;
   if (t.dataset.ckflt) { CHK.flt = t.dataset.ckflt; render(); return true; }
   if (t.dataset.ckres) { const it = ckItem(t.dataset.ckres); if (!it || !CHK.can) return true; it.res = it.res === t.dataset.v ? '' : t.dataset.v; it.by = it.res ? myName() : ''; it.at = it.res ? stamp() : ''; ckWho(); haptic(it.res === '不合格' ? 'warning' : 'success');
-    const s = ckStat(); ckQueue(it); render(); if (s.d === s.n && it.res) toast('全部檢查完了，可以按「送出驗貨結果」'); return true; }
+    const s = ckStat(); ckQueue(it); render(); if (s.d === s.n && it.res && !CHK.submitted) toast('全部檢查完了，可以按「送出驗貨結果」'); return true; }
   if (t.dataset.ckcam) { ckCamera(ckItem(t.dataset.ckcam)); return true; }
   if (t.dataset.ckrec) { ckRecord(ckItem(t.dataset.ckrec)); return true; }
   if ('cksub' in t.dataset) { ckSubmit(); return true; }
+  if (t.dataset.ckro) { ckReopen(t.dataset.ckro === '1'); return true; }
+  if ('ckreed' in t.dataset) { ckReStart(); return true; }
+  if ('ckreundo' in t.dataset) { ckReUndo(); return true; }
+  if ('ckresub' in t.dataset) { ckResubmit(); return true; }
   if (t.dataset.ckrep) { ckReport(ckItem(t.dataset.ckrep)); return true; }
   if (t.dataset.ckdel) { const it = ckItem(t.dataset.ckdel), i = Number(t.dataset.i); if (!it || !CHK.can || it.upl) return true;
     const key = it.k + '|' + i;
@@ -1206,6 +1213,70 @@ async function ckSubmit() {
   try { const j = await api(ckA('inbCheckSubmit'), { cid: CHK.cid }); const c = C(CHK.cid); if (c && j.container) Object.assign(c, j.container); CHK.submitted = true; CHK.can = !!DATA.me.admin; boom('驗貨完成'); if (j.msg) toast(j.msg); }
   catch (e) { toast(e.message, true); haptic('error'); }
   finally { busy--; CHK.subbing = false; render(); }
+}
+
+// ===== 驗貨送出後修改：Mandy 打開開關，檢查人員按「✏️ 修改驗貨結果」才能改；記住原本的值，送出修改只發改過的 =====
+const ckRoKey = () => 'ckro:' + (CHK.tw ? 'T:' : 'C:') + CHK.cid;
+function ckReInit() {
+  CHK.edit = false; CHK.orig = null; CHK.canRe = false;
+  if (!CHK.submitted || DATA.me.admin) return;   // 還沒送出照舊；主管一直可以直接改
+  if (!CHK.can) { try { localStorage.removeItem(ckRoKey()); } catch (e) {} return; }   // 沒開放（或已經關掉）＝只能看
+  CHK.canRe = true; CHK.can = false;
+  let o = null; try { o = JSON.parse(localStorage.getItem(ckRoKey()) || 'null'); } catch (e) {}
+  if (o) { CHK.orig = o; CHK.edit = true; CHK.can = true; }   // 改到一半重新打開，接著改
+}
+function ckReStart() {
+  CHK.orig = {}; CHK.items.forEach(it => { CHK.orig[it.k] = { res: it.res || '', cq: it.cq || '', dq: it.dq || '', note: it.note || '' }; });
+  CHK.edit = true; CHK.can = true; try { localStorage.setItem(ckRoKey(), JSON.stringify(CHK.orig)); } catch (e) {}
+  render();
+}
+function ckReDiff(it) {
+  const o = CHK.edit && CHK.orig && CHK.orig[it.k]; if (!o) return '';
+  const p = [], v = x => String(x == null ? '' : x);
+  if (v(o.res) !== v(it.res)) p.push((o.res || '空白') + ' → ' + (it.res || '空白'));
+  if (v(o.cq) !== v(it.cq)) p.push((CHK.tw ? '抽樣數 ' : '檢查數量 ') + (o.cq || '空白') + ' → ' + (it.cq || '空白'));
+  if (CHK.tw && v(o.dq) !== v(it.dq)) p.push('不良數 ' + (o.dq || '空白') + ' → ' + (it.dq || '空白'));
+  if (v(o.note) !== v(it.note)) p.push('備註改過（原本：' + (o.note || '空白') + '）');
+  return p.join('，');
+}
+const ckReTag = it => { const d = ckReDiff(it); return d ? '<div class="ckch">送出後改過：' + esc(d) + '</div>' : ''; };
+function ckReBar(can, n) {
+  if (CHK.submitted && CHK.reopenCan) return '<div class="wn ckro' + (CHK.reopen ? ' a' : '') + '"><span>' +
+    (CHK.reopen ? '🔓 檢查人員現在可以修改（' + esc(CHK.reopen.by || '') + ' ' + esc(CHK.reopen.at || '') + ' 打開）' : '🔒 已送出，檢查人員現在只能看') +
+    '</span><button class="sm' + (CHK.reopen ? '' : ' pri') + '" data-ckro="' + (CHK.reopen ? '0' : '1') + '">' + (CHK.reopen ? '🔒 關閉檢查人員修改' : '🔓 開放檢查人員修改') + '</button></div>';
+  if (CHK.edit) return '<div class="wn a ckro"><span>✏️ 修改中：改完按下面的「送出修改」，群組只會收到改過的項目。' + (n ? '目前改了 ' + n + ' 項。' : '') + '</span><button class="sm" data-ckreundo>不改了</button></div>';
+  if (CHK.canRe) return '<div class="wn ckro"><span>✓ 這批驗貨已經送出，現在開放修改。</span><button class="sm pri" data-ckreed>✏️ 修改驗貨結果</button></div>';
+  if (!can) return '<div class="wn a"><span>ℹ</span><span>' + (CHK.submitted ? '這批驗貨已經送出，只能看。' + (CHK.reopenBy ? '要修改請找 ' + esc(CHK.reopenBy) + ' 打開修改。' : '') : '驗貨不是指派給你的，只能看。') + '</span></div>';
+  return '';
+}
+async function ckReFlush() {
+  for (let i = 0; i < 3; i++) {
+    if (CHK.saving) { await new Promise(r => setTimeout(r, 300)); i--; continue; }
+    if (!Object.keys(CHK.pend).length) break;
+    clearTimeout(CHK.timer); await ckFlush();
+  }
+  if (CHK.toPend && Object.keys(CHK.toPend).length) { clearTimeout(CHK.toT); await ckToFlush(); }
+  return !Object.keys(CHK.pend).length;
+}
+function ckReEnd() { CHK.edit = false; CHK.orig = null; CHK.can = false; try { localStorage.removeItem(ckRoKey()); } catch (e) {} render(); }
+async function ckReUndo() {
+  CHK.items.forEach(it => { const o = CHK.orig && CHK.orig[it.k]; if (o && ckReDiff(it)) { Object.assign(it, o); ckQueue(it); } });
+  if (!(await ckReFlush())) { toast('還原沒存進去，請再按一次', true); return; }
+  ckReEnd(); toast('沒改，已經恢復原本的');
+}
+async function ckResubmit() {
+  if (!(await ckReFlush())) { toast('還有沒存進去的，請再按一次', true); return; }
+  CHK.subbing = true; render(); busy++;
+  try { const j = await api(ckA('inbCheckResubmit'), { cid: CHK.cid, orig: CHK.orig }); const c = !CHK.tw && C(CHK.cid); if (c && j.container) Object.assign(c, j.container);
+    CHK.subbing = false; boom('已送出修改'); if (j.msg) toast(j.msg); ckReEnd(); }
+  catch (e) { toast(e.message, true); haptic('error'); }
+  finally { busy--; if (CHK) { CHK.subbing = false; render(); } }
+}
+async function ckReopen(open) {
+  busy++;
+  try { const j = await api(ckA('inbCheckReopen'), { cid: CHK.cid, open: open }); CHK.reopen = j.reopen || null; if (j.msg) toast(j.msg); haptic('success'); }
+  catch (e) { toast(e.message, true); haptic('error'); }
+  finally { busy--; render(); }
 }
 
 // ===== 前置報關（報單來之前：選明細 → 預估報關單 → 合併 → 報關單）、計算成本（每批的分頁） =====
@@ -1567,7 +1638,7 @@ document.addEventListener('input', e => {
 async function openTwCheck(no) {
   CHK = { cid: no, tw: true, loading: true, items: [], flt: 'all', pend: {}, refOpen: {}, pick: {} }; view = 'chk'; render(); window.scrollTo(0, 0);
   busy++;
-  try { const j = await api('inbCheckTwLoad', { cid: no }); Object.assign(CHK, j.check, { loading: false }); }
+  try { const j = await api('inbCheckTwLoad', { cid: no }); Object.assign(CHK, j.check, { loading: false }); ckReInit(); }
   catch (e) { CHK.loading = false; CHK.err = e.message; }
   finally { busy--; if (TWL) TWL.t = 0; }
   render();
@@ -1581,7 +1652,7 @@ function twTable(rows, list, dis, can) {
       '<td class="nm"><span class="cklb">數量</span>' + esc(Number(it.qty).toLocaleString('zh-TW') + (it.unit ? ' ' + it.unit : '')) + '</td>' +
       '<td><span class="cklb">抽樣數</span><input type="number" inputmode="decimal" min="0" data-ckq="' + it.k + '" value="' + esc(it.cq) + '" aria-label="抽樣數"' + dis + '></td>' +
       '<td><span class="cklb">不良數</span><input type="number" inputmode="decimal" min="0" data-ckd="' + it.k + '" value="' + esc(it.dq) + '" aria-label="不良數"' + dis + '></td>' +
-      '<td class="w"><div class="ckres"><button data-ckres="' + it.k + '" data-v="合格" class="' + (it.res === '合格' ? 'ok' : '') + '"' + dis + '>✓ 合格</button><button data-ckres="' + it.k + '" data-v="不合格" class="' + (it.res === '不合格' ? 'ng' : '') + '"' + dis + '>✕ 不合格</button></div>' + (it.res && it.by ? '<div class="ckby">👤 ' + esc(it.by) + (it.at ? ' <span class="mt">' + esc(it.at) + '</span>' : '') + '</div>' : '') + (it.res === '不合格' && can ? '<button class="sm ckrep" data-ckrep="' + it.k + '"' + (it.rpt ? ' disabled' : '') + '>' + (it.rpt === 1 ? '<span class="spin"></span>' : it.rpt ? '✓ 已通報' : '📢 通報') + '</button>' : '') + '</td>' +
+      '<td class="w"><div class="ckres"><button data-ckres="' + it.k + '" data-v="合格" class="' + (it.res === '合格' ? 'ok' : '') + '"' + dis + '>✓ 合格</button><button data-ckres="' + it.k + '" data-v="不合格" class="' + (it.res === '不合格' ? 'ng' : '') + '"' + dis + '>✕ 不合格</button></div>' + (it.res && it.by ? '<div class="ckby">👤 ' + esc(it.by) + (it.at ? ' <span class="mt">' + esc(it.at) + '</span>' : '') + '</div>' : '') + ckReTag(it) + (it.res === '不合格' && can ? '<button class="sm ckrep" data-ckrep="' + it.k + '"' + (it.rpt ? ' disabled' : '') + '>' + (it.rpt === 1 ? '<span class="spin"></span>' : it.rpt ? '✓ 已通報' : '📢 通報') + '</button>' : '') + '</td>' +
       '<td>' + ckMedia(it, can) + '</td>' +
       '<td class="w"><span class="cklb">備註</span><input data-ckn="' + it.k + '" value="' + esc(it.note) + '" placeholder="' + (it.res === '不合格' ? '寫不合格的原因' : '備註') + '"' + dis + '></td></tr>').join('') + '</tbody></table>';
 }
